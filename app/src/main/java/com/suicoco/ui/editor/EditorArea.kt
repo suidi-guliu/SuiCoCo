@@ -57,6 +57,8 @@ import com.suicoco.core.editor.IndentGuideModel
 import com.suicoco.core.editor.IndentSelectionModel
 import com.suicoco.core.editor.IndentationConvertModel
 import com.suicoco.core.editor.LineOperationsModel
+import com.suicoco.core.editor.LineEnding
+import com.suicoco.core.editor.LineEndingModel
 import com.suicoco.core.editor.MinimapModel
 import com.suicoco.core.editor.MultiCursorModel
 import com.suicoco.core.editor.ReplaceModel
@@ -69,11 +71,13 @@ import com.suicoco.data.EditorTab
 import com.suicoco.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
 
-// 文本工具快捷栏动作（v0.3.36）：缩进风格转换与选区行排序共用一套请求通道。
+// 文本工具快捷栏动作（v0.3.36 / v0.3.37）：缩进风格转换、选区行排序与行尾符转换共用一套请求通道。
 private const val TEXT_TO_SPACES = 0
 private const val TEXT_TO_TABS = 1
 private const val TEXT_SORT_ASC = 2
 private const val TEXT_SORT_DESC = 3
+private const val TEXT_EOL_TO_LF = 4
+private const val TEXT_EOL_TO_CRLF = 5
 
 @Composable
 fun EditorArea(vm: MainViewModel) {
@@ -179,6 +183,9 @@ fun EditorArea(vm: MainViewModel) {
     // 与快捷键共用同一执行函数；结果经 vm.updateContent 回写，撤销树整步回退。
     val indentationConvertModel = remember { IndentationConvertModel() }
     val sortLinesModel = remember { SortLinesModel() }
+    // 行尾符（v0.3.37）：纯 Kotlin LineEndingModel 检测 LF / CRLF / CR 并统一换算，
+    // 复用文本工具请求通道；工具栏直接显示当前文件检测到的行尾符，切换后随内容重组刷新。
+    val lineEndingModel = remember { LineEndingModel() }
     var textToolOpen by remember { mutableStateOf(false) }
     var textToolRequest by remember { mutableStateOf(0) }
     var textToolKind by remember { mutableStateOf(TEXT_TO_SPACES) }
@@ -310,9 +317,10 @@ fun EditorArea(vm: MainViewModel) {
                 caseOpen = !caseOpen
             }
             Spacer(Modifier.width(12.dp))
-            // 文本工具（v0.3.36）：展开缩进风格转换与选区行排序快捷栏，平板无键盘亦可点按。
+            // 文本工具（v0.3.36 / v0.3.37）：展开缩进风格转换、选区行排序与行尾符切换快捷栏，平板无键盘亦可点按。
             ToolbarButton(
-                text = if (textToolOpen) "⚒ 文本工具 ON" else "⚒ 文本工具",
+                text = if (textToolOpen) "⚒ 文本工具 ON"
+                else "⚒ 文本工具·${lineEndingModel.detect(activeContent).label}",
                 enabled = activePath != null
             ) {
                 textToolOpen = !textToolOpen
@@ -446,6 +454,7 @@ fun EditorArea(vm: MainViewModel) {
                     blockCommentRequest = blockCommentRequest,
                     indentationConvertModel = indentationConvertModel,
                     sortLinesModel = sortLinesModel,
+                    lineEndingModel = lineEndingModel,
                     textToolRequest = textToolRequest,
                     textToolKind = textToolKind
                 )
@@ -537,6 +546,7 @@ private fun CodeEditor(
     blockCommentRequest: Int,
     indentationConvertModel: IndentationConvertModel,
     sortLinesModel: SortLinesModel,
+    lineEndingModel: LineEndingModel,
     textToolRequest: Int,
     textToolKind: Int
 ) {
@@ -729,6 +739,11 @@ private fun CodeEditor(
                 .let { Triple(it.text, it.selectionStart, it.selectionEnd) }
             TEXT_SORT_DESC -> sortLinesModel.descending(text, selStart, selEnd)
                 .let { Triple(it.text, it.selectionStart, it.selectionEnd) }
+            // 行尾符（v0.3.37）：CRLF / LF / CR 统一换算，已是目标序列时内核返回原文本，此处跳过写回。
+            TEXT_EOL_TO_LF -> lineEndingModel.convert(text, LineEnding.LF, selStart, selEnd)
+                ?.let { Triple(it.text, it.selectionStart, it.selectionEnd) }
+            TEXT_EOL_TO_CRLF -> lineEndingModel.convert(text, LineEnding.CRLF, selStart, selEnd)
+                ?.let { Triple(it.text, it.selectionStart, it.selectionEnd) }
             else -> return
         }
         if (triple.first == text) return
@@ -1612,7 +1627,7 @@ private fun CaseBar(onTransform: (Int) -> Unit, onClose: () -> Unit) {
     }
 }
 
-/** 文本工具快捷栏（v0.3.36）：缩进风格互转与选区行排序，复用 [CaseBar] 的横向滚动布局。 */
+/** 文本工具快捷栏（v0.3.36 / v0.3.37）：缩进互转、选区行排序与行尾符切换，复用 [CaseBar] 横向滚动布局。 */
 @Composable
 private fun TextToolBar(onApply: (Int) -> Unit, onClose: () -> Unit) {
     Row(
@@ -1626,6 +1641,8 @@ private fun TextToolBar(onApply: (Int) -> Unit, onClose: () -> Unit) {
         ToolbarButton("空格→⇥") { onApply(TEXT_TO_TABS) }
         ToolbarButton("A→Z 升序") { onApply(TEXT_SORT_ASC) }
         ToolbarButton("Z→A 降序") { onApply(TEXT_SORT_DESC) }
+        ToolbarButton("⏎ LF") { onApply(TEXT_EOL_TO_LF) }
+        ToolbarButton("⏎ CRLF") { onApply(TEXT_EOL_TO_CRLF) }
         Spacer(Modifier.width(8.dp))
         ToolbarButton("关闭") { onClose() }
     }

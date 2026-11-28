@@ -741,9 +741,9 @@ private fun CodeEditor(
                 .let { Triple(it.text, it.selectionStart, it.selectionEnd) }
             // 行尾符（v0.3.37）：CRLF / LF / CR 统一换算，已是目标序列时内核返回原文本，此处跳过写回。
             TEXT_EOL_TO_LF -> lineEndingModel.convert(text, LineEnding.LF, selStart, selEnd)
-                ?.let { Triple(it.text, it.selectionStart, it.selectionEnd) }
+                ?.let { Triple(it.text, it.selectionStart, it.selectionEnd) } ?: return
             TEXT_EOL_TO_CRLF -> lineEndingModel.convert(text, LineEnding.CRLF, selStart, selEnd)
-                ?.let { Triple(it.text, it.selectionStart, it.selectionEnd) }
+                ?.let { Triple(it.text, it.selectionStart, it.selectionEnd) } ?: return
             else -> return
         }
         if (triple.first == text) return

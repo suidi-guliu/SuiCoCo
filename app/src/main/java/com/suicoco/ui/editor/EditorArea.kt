@@ -61,6 +61,7 @@ import com.suicoco.core.editor.LineEnding
 import com.suicoco.core.editor.LineEndingModel
 import com.suicoco.core.editor.MinimapModel
 import com.suicoco.core.editor.MultiCursorModel
+import com.suicoco.core.editor.RegexFindModel
 import com.suicoco.core.editor.ReplaceModel
 import com.suicoco.core.editor.SortLinesModel
 import com.suicoco.core.editor.AutoPairModel
@@ -97,15 +98,30 @@ fun EditorArea(vm: MainViewModel) {
     var findQuery by remember { mutableStateOf("") }
     var findIgnoreCase by remember { mutableStateOf(true) } // VSCode 默认忽略大小写
     var findWholeWord by remember { mutableStateOf(false) }
+    var findRegex by remember { mutableStateOf(false) } // v0.3.38：正则模式（.*）
     var findIndex by remember { mutableStateOf(-1) } // 当前匹配索引，-1 表示未定位
     var findTick by remember { mutableStateOf(0) } // 触发 CodeEditor 滚动到当前匹配
     val findFocus = remember { FocusRequester() }
     val activeContent = tabs.find { it.path == activePath }?.content.orEmpty()
-    val findMatches = remember(activeContent, findQuery, findIgnoreCase, findWholeWord) {
-        findModel.findAll(
-            activeContent, findQuery,
-            FindModel.Options(ignoreCase = findIgnoreCase, wholeWord = findWholeWord)
-        )
+    // 正则模式（v0.3.38）：纯 Kotlin RegexFindModel 编译失败安全，非法表达式不参与匹配、
+    // 由查找栏显示提示；字面量模式保持 FindModel 原行为不变。两个分支显式同类型，避免 Kotlin 推断退化。
+    val regexModel = remember { RegexFindModel() }
+    val findRegexCompiled = remember(findQuery, findIgnoreCase, findRegex) {
+        if (findRegex) regexModel.compile(findQuery, findIgnoreCase) else null
+    }
+    val findRegexInvalid = findRegex && findQuery.isNotEmpty() && findRegexCompiled == null
+    val findMatches: List<FindModel.Match> = remember(
+        activeContent, findQuery, findIgnoreCase, findWholeWord, findRegex, findRegexCompiled
+    ) {
+        if (findRegex) {
+            val compiled = findRegexCompiled
+            if (compiled == null) emptyList<FindModel.Match>() else regexModel.findAll(activeContent, compiled)
+        } else {
+            findModel.findAll(
+                activeContent, findQuery,
+                FindModel.Options(ignoreCase = findIgnoreCase, wholeWord = findWholeWord)
+            )
+        }
     }
     // 查找替换（v0.3.19）：复用 FindModel 的匹配结果，ReplaceModel 只负责纯文本替换，
     // 结果经 vm.updateContent 回写，因此撤销树快照、补全刷新、minimap 重算自动同步。
@@ -214,7 +230,7 @@ fun EditorArea(vm: MainViewModel) {
         outlineJumpTick++
     }
     // 查询或选项变化后把当前项重置到首个匹配（空查询为 -1），避免索引指向旧结果。
-    LaunchedEffect(findQuery, findIgnoreCase, findWholeWord) {
+    LaunchedEffect(findQuery, findIgnoreCase, findWholeWord, findRegex) {
         findIndex = if (findMatches.isEmpty()) -1 else 0
         replaceNotice = ""
     }
@@ -241,16 +257,34 @@ fun EditorArea(vm: MainViewModel) {
     fun replaceCurrent() {
         val path = activePath ?: return
         val match = findModel.matchAt(findMatches, findIndex) ?: return
-        vm.updateContent(path, replaceModel.replaceAt(activeContent, match.start, match.end, replaceText))
+        val newText: String
+        if (findRegex) {
+            val compiled = findRegexCompiled ?: return
+            newText = regexModel.replaceOne(activeContent, compiled, findIndex, replaceText)
+        } else {
+            newText = replaceModel.replaceAt(activeContent, match.start, match.end, replaceText)
+        }
+        vm.updateContent(path, newText)
         replaceNotice = "已替换 1 处"
         findTick++
     }
     fun replaceAllMatches() {
         val path = activePath ?: return
-        val result = replaceModel.replaceAll(activeContent, findMatches, replaceText)
-        replaceNotice = if (result.replaced == 0) "无可替换匹配" else "已替换 ${result.replaced} 处"
-        if (result.replaced == 0) return
-        vm.updateContent(path, result.text)
+        val newText: String
+        val replaced: Int
+        if (findRegex) {
+            val compiled = findRegexCompiled ?: return
+            val result = regexModel.replaceAll(activeContent, compiled, replaceText)
+            newText = result.text
+            replaced = result.replaced
+        } else {
+            val result = replaceModel.replaceAll(activeContent, findMatches, replaceText)
+            newText = result.text
+            replaced = result.replaced
+        }
+        replaceNotice = if (replaced == 0) "无可替换匹配" else "已替换 $replaced 处"
+        if (replaced == 0) return
+        vm.updateContent(path, newText)
         findTick++
     }
 
@@ -344,9 +378,12 @@ fun EditorArea(vm: MainViewModel) {
                 currentIndex = findIndex,
                 ignoreCase = findIgnoreCase,
                 wholeWord = findWholeWord,
+                regex = findRegex,
+                regexInvalid = findRegexInvalid,
                 focusRequester = findFocus,
                 onToggleCase = { findIgnoreCase = !findIgnoreCase },
                 onToggleWord = { findWholeWord = !findWholeWord },
+                onToggleRegex = { findRegex = !findRegex },
                 onPrev = { findPrev() },
                 onNext = { findNext() },
                 onOpenReplace = { openReplace() },
@@ -1251,7 +1288,8 @@ private fun MinimapRail(
 /**
  * 文件内查找栏（v0.3.18）：纯 UI 映射，匹配计算全交由 [FindModel] 内核。
  * - 输入框即时更新查询；↑/↓ 或回车循环跳转上一个/下一个匹配；
- * - 「Aa」切换忽略大小写、「ab」切换全词匹配，选项变化由上层重算匹配并重置当前项；
+ * - 「Aa」切换忽略大小写、「ab」切换全词匹配、「.*」切换正则模式（v0.3.38），选项变化由上层重算匹配并重置当前项；
+ * - 正则非法时显示提示且不产生匹配；替换串支持 `$0`~`$9` 捕获组展开、`$$` 字面 `$`；
  * - Esc 关闭查找栏；计数显示为「当前/总数」，无匹配时显示 0/0。
  * 仅用 BasicTextField / Row / Text / clickable / FocusRequester 等稳定 API。
  */
@@ -1263,9 +1301,12 @@ private fun FindBar(
     currentIndex: Int,
     ignoreCase: Boolean,
     wholeWord: Boolean,
+    regex: Boolean,
+    regexInvalid: Boolean,
     focusRequester: FocusRequester,
     onToggleCase: () -> Unit,
     onToggleWord: () -> Unit,
+    onToggleRegex: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onOpenReplace: () -> Unit,
@@ -1329,6 +1370,12 @@ private fun FindBar(
             )
             Spacer(Modifier.width(8.dp))
             ToolbarButton(
+                text = if (regex) ".* ✓" else ".*",
+                enabled = true,
+                onClick = onToggleRegex
+            )
+            Spacer(Modifier.width(8.dp))
+            ToolbarButton(
                 text = if (replaceVisible) "替换 ▾" else "替换 ▸",
                 enabled = true,
                 onClick = onToggleReplace
@@ -1336,8 +1383,8 @@ private fun FindBar(
             Spacer(Modifier.weight(1f))
             ToolbarButton("关闭 Esc", enabled = true, onClick = onClose)
         }
-        // 替换行（v0.3.19）：Ctrl+H 打开，Enter 替换当前、按钮「全部」批量替换；
-        // 替换串按字面量处理，替换结果经内核回写，撤销树可一次撤销整批替换。
+        // 替换行（v0.3.19 / v0.3.38）：Ctrl+H 打开，Enter 替换当前、按钮「全部」批量替换；
+        // 字面量模式按原文替换，正则模式支持 $0~$9 捕获组展开与 $$ 字面 $；结果经内核回写，撤销树可整批回退。
         if (replaceVisible) {
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1366,6 +1413,10 @@ private fun FindBar(
                 Spacer(Modifier.width(8.dp))
                 Text(replaceNotice, color = VscodeTheme.FgDim, fontSize = 11.sp)
             }
+        }
+        if (regexInvalid) {
+            Spacer(Modifier.height(2.dp))
+            Text("正则表达式无效，请检查语法", color = VscodeTheme.FgDim, fontSize = 11.sp)
         }
     }
 }
@@ -1659,3 +1710,4 @@ private fun ToolbarButton(text: String, enabled: Boolean = true, onClick: () -> 
             .padding(horizontal = 6.dp, vertical = 3.dp)
     )
 }
+

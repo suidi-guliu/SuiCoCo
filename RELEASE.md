@@ -2,6 +2,16 @@
 
 > **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 v0.3.4，附 5 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
 
+## v0.3.38 — 查找替换正则模式：core:editor 正则内核 + 查找栏接线
+
+> 响应 2026-11-29 00:09 巡检日报（00:09 留言 `msg_2fc3…`）P1/P2「编辑器增强余项继续排期」。在线核对 `main` HEAD `226fe8ec`（RELEASE 顶部 v0.3.37，终态 run `46163924210` 双 job success）：P1「补齐 v0.3.36 之后最新 CI 结果的 RELEASE 追溯」经 Actions API 核实 run `46134737420` / `46134737449` 存在、双 job success、产物 16,665,825 B / 8,060 B，本轮已在 v0.3.36 条目补记并按幂等闭环；P3 真实 arm64 `libproot.so` 随包需 NDK27 交叉编译 + arm64 真机，沙箱无 SDK/NDK/真机，维持阻塞；P4 阶段4/5/6 todo 无 assignee 属非仓库文件。本轮从 P2 余项拆出 VSCode 高频基础能力「查找替换正则模式（.*）」，纯 Kotlin 标准库内核、可离线单测，递增小版本至 **v0.3.38**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。
+
+- **新增 `core/editor/src/main/java/com/suicoco/core/editor/RegexFindModel.kt`（纯 Kotlin 标准库，可独立编译单测）**：补齐 VSCode 查找栏「使用正则表达式」同款能力。① `compile` 以 `kotlin.text.Regex` 编译查询串，空串或非法表达式返回 null（失败安全，不把异常抛进 Compose 重组），忽略大小写走 `RegexOption.IGNORE_CASE`，全词边界交由表达式显式写 `\b`，避免与 `FindModel.Options.wholeWord` 的启发式词字符口径混淆；② `findAll` 沿用 `FindModel.Match` 的 UTF-16 半开区间，跳过 `^` / `\b` 等零宽匹配以免原地插入，升序互不重叠、上限 2048；③ 替换串支持 `$0`（整段匹配）与 `$1`~`$9`（捕获组）展开、`$$` 字面 `$`，其余 `$` 原样保留，越界组按空串处理；④ `replaceOne` 按匹配序号只改一处，`replaceAll` 一次遍历构建结果避免偏移漂移，空输入/越界/无匹配幂等回退，天然可单测且不调用 shell。
+- **接线 `app/.../ui/editor/EditorArea.kt`**：查找栏新增「.*」开关与「正则表达式无效，请检查语法」提示，开关/查询/忽略大小写变化时重算匹配并重置当前项；高亮与 F3 跳转复用既有 `SelectionHighlightModel` / `CursorLayoutModel` 通道，字面量模式保持 `FindModel` / `ReplaceModel` 原行为不变。替换当前与全部替换显式声明 `String` / `Int` 中间类型分流，规避 Kotlin `when` 公共类型退化为可空的编译陷阱（v0.3.36 / v0.3.37 曾踩此坑）；结果经 `MainViewModel.updateContent` 回写，撤销树整步回退。`CodeEditor` 签名与调用 46/46 一致。
+- **文档同步**：`docs/ARCHITECTURE.md` §7 追加 v0.3.38 正则模式条目，标注为 JDK 标准正则引擎能力（非 LSP 语义搜索、不展开命名组），与字面量查找替换职责正交。
+- **验证**：`RegexFindModel` 经 Kotlin 2.2.20 编译器真实编译并运行 **27 项断言全通过**（编译失败安全、忽略大小写/大小写敏感、UTF-16 中文偏移、捕获组展开、$$ 字面、零宽跳过、不重叠升序、越界与空输入幂等、容量上限、替换计数、命名组原样保留、跨行不误伤）；`EditorArea.kt` 按词法排除注释/字符串后花括号 392/392、圆括号 1091/1091、方括号 1/1 平衡，`FindBar` 调用参数与签名 23/23 一致。本地无 JDK21/Android SDK，Gradle 仍为 `SDK location not found`（与历轮一致），以在线 CI 为准。**CI 结果待终态回填**。
+- **未闭环**：真实 arm64 proot 二进制随包（SHA256 + RUNPATH，需 NDK 交叉编译 + arm64 真机）、真机端到端验收、BasicTextField 原生多段选区与视图级行折叠、LSP 与 DAP、阶段4/5/6 todo 无 assignee（非仓库文件）。本轮无新阶段版本，按惯例不建 tag/release。
+
 ## v0.3.37 — 行尾符切换（End of Line）：core:editor 行尾符内核 + 文本工具接线
 
 > 响应 2026-11-28 17:59 巡检日报（18:23 留言 `msg_19964…`）P3/P4「编辑器增强余项，逐项排期」。在线核对 `main` HEAD `814e466a`（RELEASE 顶部 v0.3.36，自身 CI run `46134340062` 双 job success）：日报 P0「修复 v0.3.36 APK 编译失败并纠正 RELEASE CI 追溯」已由 commit `ceb22494` 把 `applyTextTool` 四个分支统一映射为 `Triple`、终态 run `46134340062` 双 job 全绿并回填 RELEASE，P1「补齐 v0.3.36 自身 CI 结果与产物记录」亦已闭环，按幂等跳过；P2 真实 arm64 `libproot.so` 随包需 NDK27 交叉编译 + arm64 真机，沙箱无 SDK/NDK/真机，维持阻塞；P4 阶段4/5/6 todo 无 assignee 属非仓库文件。本轮从 P3 余项拆出 VSCode 高频基础能力「行尾符（LF / CRLF / CR）检测与切换」，纯 Kotlin 标准库内核、可离线单测，递增小版本至 **v0.3.37**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。
@@ -21,6 +31,7 @@
 - **接线 `app/.../ui/editor/EditorArea.kt`**：`CodeEditor` 签名与调用 45/45 一致。工具栏新增「⚒ 文本工具」展开横向滚动快捷栏（复用 `CaseBar` 布局，避免主工具栏拥挤），提供「⇥→空格 / 空格→⇥ / A→Z 升序 / Z→A 降序」四个点按按钮；缩进转换宽度复用 `IndentSelectionModel.optionsFor(text).safeTabWidth()` 与文档风格一致；所有变更经 `MainViewModel.updateContent` 回写，撤销树整步回退、选区同步，补全/minimap/查找高亮/大纲/折叠/行注释/块注释/自动配对/按词操作/多光标/指南线既有行为不变。
 - **文档同步**：`docs/ARCHITECTURE.md` §7 追加 v0.3.36 双内核条目，标注缩进转换为行首词法变换（非 LSP 格式化）、行排序为整行词法交换（非语义排序）。
 - **验证**：两个内核经 Kotlin 2.2.20 编译器真实编译并运行 **42 项断言全通过**（tab/空格视觉列互转与混合缩进、余数空格、行内 tab 不碰、CRLF/LF/CR 保留、部分选区与末行边界、UTF-16 中文、往返幂等、越界/非法宽度/超容量失败安全；升降序、ignoreCase、稳定排序、混排行尾符保留、空行与中文、部分选区与末行边界、已排序 no-op、超容量安全）；`EditorArea.kt` 按词法排除注释/字符串后花括号 376/376、圆括号 1059/1059、方括号 1/1 平衡，`CodeEditor` 调用参数与签名 45/45 一致；`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过。本地无 JDK21/Android SDK，未跑 Gradle。**CI 终态**：首轮 5 文件顺序提交触发的 run `46133678581`（最终内容 `ff8ccc56`）「编译安卓 APK」失败——`applyTextTool` 的 `when` 分支返回两个不同内核的 `Result` 类，公共类型退化为 `Any` 导致 `Unresolved reference: text`，已把四个分支统一映射为 `Triple<String, Int, Int>`（commit `ceb22494`）；期间多个 run 因 concurrency 串行化被 cancelled，非代码问题。终态以最终提交 `ceb22494` 的 `Build suicoco` run `46134340062`（completed/success）为准——「编译安卓 APK」与「构建 .suicj 插件」双 job 全绿，产物 `suicoco-debug-apk` **16,665,828 字节**（`sha256:4251b601…`，较 v0.3.35 的 16,652,040 增加 13,788 字节，证明两内核真实编译进包）+ `suicj-plugins` 8,061 字节（`sha256:b45421d3…`）。后续巡检以终态 run 为准，无需追查中间 run。
+- **补充追溯（2026-11-29 00:09 巡检 P1）**：上方记的是源码终态 `ceb22494` 的 run `46134340062`；其后产物提交 `b968932c4` 另触发 `Build suicoco` run `46134737420`（completed/success，双 job 全绿）与 `build-plugins` run `46134737449`（success），产物 `suicoco-debug-apk` **16,665,825 字节** + `suicj-plugins` 8,060 字节，为当时在线 HEAD 终态。经 GitHub Actions API 逐项核实（run 存在、结论 success、产物字节数一致），两次构建差异仅来自产物提交元数据，v0.3.36 源码内容未变；后续巡检以本行与上方终态 run 共同为准，无需重复查证。
 - **未闭环**：真实 arm64 proot 二进制随包（SHA256 + RUNPATH，需 NDK 交叉编译 + arm64 真机）、真机端到端验收、BasicTextField 原生多段文本选区与视图级行折叠、LSP 与 DAP、阶段4/5/6 todo 无 assignee（非仓库文件）。本轮无新阶段版本，按惯例不建 tag/release。
 
 ## v0.3.35 — 多行选区缩进 + 块注释切换：core:editor 双内核 + 编辑器接线
@@ -484,3 +495,4 @@
 ## v0.1.0 — Web 原型（已归档）
 
 早期的 Electron/Web 原型，已移至 `legacy-web-prototype/`，仅作 UI 参考，非交付物。因方向错误（PC 桌面而非安卓平板 APK）弃用。
+

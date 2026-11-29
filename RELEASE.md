@@ -2,6 +2,16 @@
 
 > **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 v0.3.4，附 5 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
 
+## v0.3.42 — 智能扩展选区（Expand Selection）：core:editor 选区阶梯内核 + 编辑器接线
+
+> 响应 2026-11-29 23:59 巡检日报（11-30 00:13 留言 `msg_dee6a7f…`）P2「编辑器增强余项继续排期」。进入时在线核对 `main` HEAD `74bd6abb`（RELEASE 顶部 v0.3.41）：上一轮已把 23:59 日报之前的 18:00 日报 P1（paths-ignore 生效实测）闭环——RELEASE v0.3.41 条目已固化「docs-only 回填提交 `f576cde7` 经 Actions API 实测触发 workflow 数 = 0」结论，Actions 列表亦确认其后无新编译 run，按幂等跳过、不重复查证；P1 日报自身无新阻塞项。P3（真实 arm64 `libproot.so` 随包需 NDK 交叉编译 + 真机）沙箱无 SDK/NDK/真机维持阻塞，P4（阶段4/5/6 todo 无 assignee）属非仓库文件维持现状。本轮从 P2 余项挑出 VSCode 高频基础能力「智能扩展选区（Shift+Alt+→）」——复用既有 `WordMovementModel` / `BracketMatchModel`，纯 Kotlin 标准库内核、可离线单测、CI 安全，递增小版本至 **v0.3.42**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。
+
+- **新增 `core/editor/src/main/java/com/suicoco/core/editor/ExpandSelectionModel.kt`（纯 Kotlin 标准库，可独立编译单测）**：补齐 VSCode「Expand Selection / Shift+Alt+→」同款能力。① 阶梯扩展：折叠光标 → 词块（复用 `WordMovementModel.wordRangeAt` 判定，闭区间末位 +1 转半开）→ 最近包围括号的内部 → 含括号 → 覆盖行的整行内容 → 整行含行尾符 → 全文；`Stage` 枚举标注到达层级，`changed` 标记是否真的改变（到全文后重复触发 changed=false，幂等）。② 括号配对复用 `BracketMatchModel.matchesOf`（跳过字符串/字符/注释中的括号），支持嵌套括号由内向外逐级扩展；失配括号不参与。③ 选区规范化：反向选区先夹紧排序，越界夹紧到 `[0,text.length]`；跨行任意选区（含 `\n`/`\r`）不走词块补齐、直接进入整行扩展，避免拖选跨行时被上一行词块吞掉。④ 行边界按 CRLF / LF / 孤立 CR 同口径拆行；UTF-16 code unit 偏移（中文/emoji 代理对安全）；200 万字符容量上限、空文本/空输入失败安全，零 Android/Compose/三方依赖，core 不依赖 feature 的约束不变。独立编译运行 **31 项断言全通过**。
+- **接线 `app/.../ui/editor/EditorArea.kt`**：顶层 `remember { ExpandSelectionModel() }` 与 `expandRequest` 请求通道；工具栏按词操作后新增「⊞ 扩选」按钮（平板无物理键盘亦可连点），`onKeyEvent` 新增 Shift+Alt+→ 快捷键，二者共用同一 `LaunchedEffect(expandRequest) → applyExpandSelection()`。内核只产出下一级选区区间，仅以 `fieldValue.copy(selection = TextRange(...))` 更新选区，**不改文本、不调用 `vm.updateContent`、不动撤销树**；`CodeEditor` 签名与调用 49/49 一致。折叠/注释/大纲/撤销/补全/查找/替换/正则/括号匹配/自动配对/按词操作/多行缩进/块注释/文本工具/行尾符/多光标/minimap/指南线既有行为不变。按词法排除注释/字符串后括号平衡（圆 1135/1135、花 414/414、方 1/1）。
+- **文档同步**：`docs/ARCHITECTURE.md` §7 追加 v0.3.42 条目，标注为纯词法启发式选区扩展（非 LSP 语义/结构化选择），与 `WordMovementModel` / `BracketMatchModel` 职责正交。
+- **验证**：`ExpandSelectionModel` 经 Kotlin 2.2.20 编译器真实编译并运行 **31 项断言全通过**（空输入/空文本、caret 在词中/标点/空白/文末、被括号包围的词扩到括号内部、括号内部扩到含括号、嵌套括号扩到外层、无括号词扩到整行、CRLF/LF/孤立 CR 整行边界、全文幂等、反向选区规范化、越界夹紧、中文 UTF-16、emoji 代理对、字符串/注释/失配括号忽略、五步连续扩展链路、拖选半个词补齐、跨行选区走整行、超容量失败安全）。`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过。本地无 JDK21/Android SDK，Gradle 仍 `SDK location not found`（与历轮一致），以在线 CI 为准。**CI 结果待回填**（本轮推送后由 Actions API 核实双 job 与产物字节数）。
+- **未闭环**：真实 arm64 proot 二进制随包（SHA256 + RUNPATH，需 NDK 交叉编译 + arm64 真机）、真机端到端验收、BasicTextField 原生多段选区与视图级行折叠、LSP 与 DAP、阶段4/5/6 todo 无 assignee（非仓库文件）。本轮无新阶段版本，按惯例不建 tag/release。
+
 ## v0.3.41 — CI 治理 + 版本口径澄清：docs-only 提交不再触发完整编译
 
 > 响应 2026-11-29 18:00 巡检日报（18:04 留言 `msg_e0f…`）P1「治理 docs-only 提交触发的 CI 编译失败噪音」与 P3「澄清版本标记口径」。在线核对 `main`（上一轮已把 P2 候选②「选中所有匹配项→多光标」落地为 v0.3.40，RELEASE 顶部为 v0.3.40）：P1 经核对 `.github/workflows/build.yml` 与 `build-plugins.yml` 的 `on.push` 均无 `paths-ignore`，纯文档提交仍触发完整 APK 编译、产生 failure/cancelled 噪音，确认未落地；P2 候选①视图级行折叠属 BasicTextField 原生改造大工程，继续排期；P4 真实 arm64 proot 二进制随包需 NDK27 + arm64 真机，沙箱无 SDK/NDK/真机，维持阻塞；P5 阶段4/5/6 todo 无 assignee 属非仓库文件。本轮落地 P1 + P3，递增小版本至 **v0.3.41**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。

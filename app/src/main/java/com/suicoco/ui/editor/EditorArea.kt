@@ -50,6 +50,7 @@ import com.suicoco.core.editor.BracketMatchModel
 import com.suicoco.core.editor.CaseModel
 import com.suicoco.core.editor.CommentModel
 import com.suicoco.core.editor.CursorLayoutModel
+import com.suicoco.core.editor.ExpandSelectionModel
 import com.suicoco.core.editor.FindModel
 import com.suicoco.core.editor.FoldingModel
 import com.suicoco.core.editor.GoToLineModel
@@ -188,6 +189,12 @@ fun EditorArea(vm: MainViewModel) {
     var wordRequest by remember { mutableStateOf(0) }
     var wordKind by remember { mutableStateOf(WordMovementModel.MOVE_LEFT) }
     fun requestWord(kind: Int) { wordKind = kind; wordRequest++ }
+    // 智能扩展选区（v0.3.42）：纯 Kotlin ExpandSelectionModel 复用词块与括号配对内核，
+    // 按「光标 → 词块 → 括号内部 → 含括号 → 整行 → 全文」逐级扩大选区，只改选区不改文本、
+    // 不动撤销树；工具栏按钮与 Shift+Alt+→ 共用同一 request 通道，平板亦可连点扩展。
+    val expandModel = remember { ExpandSelectionModel() }
+    var expandRequest by remember { mutableStateOf(0) }
+    fun requestExpand() { expandRequest++ }
     // 自动配对括号/引号（v0.3.34）：纯 Kotlin AutoPairModel 比较 onValueChange 的 old/new
     // 推断单字符插入/选区包裹并补右符号，普通 Backspace 成对删除；结果经 vm.updateContent
     // 回写，撤销树整步回退、补全/minimap/查找高亮自动同步。与 BracketMatchModel（跳转/高亮）正交。
@@ -378,6 +385,8 @@ fun EditorArea(vm: MainViewModel) {
             ToolbarButton("词 →", activePath != null) { requestWord(WordMovementModel.MOVE_RIGHT) }
             ToolbarButton("⌫ 词", activePath != null) { requestWord(WordMovementModel.DELETE_BEFORE) }
             ToolbarButton("⌦ 词", activePath != null) { requestWord(WordMovementModel.DELETE_AFTER) }
+            // 智能扩展选区（v0.3.42）：平板无键盘时点按逐级扩大选区，与 Shift+Alt+→ 同效。
+            ToolbarButton("⊞ 扩选", activePath != null) { requestExpand() }
             Spacer(Modifier.width(12.dp))
             ToolbarButton(
                 text = if (caseOpen) "Aa 大小写 ON" else "Aa 大小写",
@@ -520,6 +529,8 @@ fun EditorArea(vm: MainViewModel) {
                     wordModel = wordModel,
                     wordRequest = wordRequest,
                     wordKind = wordKind,
+                    expandModel = expandModel,
+                    expandRequest = expandRequest,
                     autoPairModel = autoPairModel,
                     indentSelectionModel = indentSelectionModel,
                     indentSelRequest = indentSelRequest,
@@ -613,6 +624,8 @@ private fun CodeEditor(
     wordModel: WordMovementModel,
     wordRequest: Int,
     wordKind: Int,
+    expandModel: ExpandSelectionModel,
+    expandRequest: Int,
     autoPairModel: AutoPairModel,
     indentSelectionModel: IndentSelectionModel,
     indentSelRequest: Int,
@@ -911,6 +924,21 @@ private fun CodeEditor(
         if (wordRequest > 0) applyWord(wordKind)
     }
 
+    // 智能扩展选区（v0.3.42）：内核只算下一级区间，不改文本、不动撤销树；
+    // 工具栏连点或连续 Shift+Alt+→ 即可逐级扩大选区，到全文后内核 changed=false 幂等。
+    fun applyExpandSelection() {
+        val text = tab.content
+        if (text.isEmpty()) return
+        val selStart = fieldValue.selection.start.coerceAtMost(text.length)
+        val selEnd = fieldValue.selection.end.coerceAtMost(text.length)
+        val result = expandModel.expand(text, selStart, selEnd)
+        if (!result.changed) return
+        fieldValue = fieldValue.copy(selection = TextRange(result.start, result.end))
+    }
+    LaunchedEffect(expandRequest) {
+        if (expandRequest > 0) applyExpandSelection()
+    }
+
     // F3 / Ctrl+F 跳转后滚动到当前匹配所在行：用 CursorLayoutModel 求匹配起点的行号，
     // 换算为像素后平滑滚动；findTick 变化才触发，输入过程（findIndex=0）也会定位首个匹配。
     LaunchedEffect(findTick, findIndex) {
@@ -1023,6 +1051,11 @@ private fun CodeEditor(
                             }
                             e.isCtrlPressed && e.key == Key.Delete -> {
                                 applyWord(WordMovementModel.DELETE_AFTER); true
+                            }
+                            // 智能扩展选区（v0.3.42）：Shift+Alt+→ 逐级扩大选区，
+                            // 与工具栏「⊞ 扩选」共用 applyExpandSelection；不拦截其它组合键。
+                            e.isShiftPressed && e.isAltPressed && e.key == Key.DirectionRight -> {
+                                applyExpandSelection(); true
                             }
                             // 自动配对（v0.3.34）：光标处于成对符号中间时普通 Backspace 一次删两个，
                             // 有选区/不成对/越界则交还 BasicTextField 默认退格（删单个字符或选区）。

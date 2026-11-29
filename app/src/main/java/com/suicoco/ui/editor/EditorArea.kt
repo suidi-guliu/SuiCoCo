@@ -67,18 +67,21 @@ import com.suicoco.core.editor.SortLinesModel
 import com.suicoco.core.editor.AutoPairModel
 import com.suicoco.core.editor.SelectionHighlightModel
 import com.suicoco.core.editor.SymbolOutlineModel
+import com.suicoco.core.editor.WhitespaceCleanupModel
 import com.suicoco.core.editor.WordMovementModel
 import com.suicoco.data.EditorTab
 import com.suicoco.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
 
-// 文本工具快捷栏动作（v0.3.36 / v0.3.37）：缩进风格转换、选区行排序与行尾符转换共用一套请求通道。
+// 文本工具快捷栏动作（v0.3.36 / v0.3.37 / v0.3.39）：缩进风格转换、选区行排序、行尾符转换与空白清理共用一套请求通道。
 private const val TEXT_TO_SPACES = 0
 private const val TEXT_TO_TABS = 1
 private const val TEXT_SORT_ASC = 2
 private const val TEXT_SORT_DESC = 3
 private const val TEXT_EOL_TO_LF = 4
 private const val TEXT_EOL_TO_CRLF = 5
+private const val TEXT_TRIM_TRAILING = 6
+private const val TEXT_FINAL_NEWLINE = 7
 
 @Composable
 fun EditorArea(vm: MainViewModel) {
@@ -202,6 +205,9 @@ fun EditorArea(vm: MainViewModel) {
     // 行尾符（v0.3.37）：纯 Kotlin LineEndingModel 检测 LF / CRLF / CR 并统一换算，
     // 复用文本工具请求通道；工具栏直接显示当前文件检测到的行尾符，切换后随内容重组刷新。
     val lineEndingModel = remember { LineEndingModel() }
+    // 空白清理（v0.3.39）：纯 Kotlin WhitespaceCleanupModel 去行尾空白/补末尾换行，
+    // 复用文本工具请求通道；结果经 vm.updateContent 回写，撤销树整步回退。
+    val whitespaceCleanupModel = remember { WhitespaceCleanupModel() }
     var textToolOpen by remember { mutableStateOf(false) }
     var textToolRequest by remember { mutableStateOf(0) }
     var textToolKind by remember { mutableStateOf(TEXT_TO_SPACES) }
@@ -492,6 +498,7 @@ fun EditorArea(vm: MainViewModel) {
                     indentationConvertModel = indentationConvertModel,
                     sortLinesModel = sortLinesModel,
                     lineEndingModel = lineEndingModel,
+                    whitespaceCleanupModel = whitespaceCleanupModel,
                     textToolRequest = textToolRequest,
                     textToolKind = textToolKind
                 )
@@ -584,6 +591,7 @@ private fun CodeEditor(
     indentationConvertModel: IndentationConvertModel,
     sortLinesModel: SortLinesModel,
     lineEndingModel: LineEndingModel,
+    whitespaceCleanupModel: WhitespaceCleanupModel,
     textToolRequest: Int,
     textToolKind: Int
 ) {
@@ -781,6 +789,11 @@ private fun CodeEditor(
                 ?.let { Triple(it.text, it.selectionStart, it.selectionEnd) } ?: return
             TEXT_EOL_TO_CRLF -> lineEndingModel.convert(text, LineEnding.CRLF, selStart, selEnd)
                 ?.let { Triple(it.text, it.selectionStart, it.selectionEnd) } ?: return
+            // 空白清理（v0.3.39）：去行尾空白同步选区；补末尾换行保持选区，均为非空 Triple。
+            TEXT_TRIM_TRAILING -> whitespaceCleanupModel.trimTrailing(text, selStart, selEnd)
+                .let { Triple(it.text, it.selectionStart, it.selectionEnd) }
+            TEXT_FINAL_NEWLINE -> whitespaceCleanupModel.ensureFinalNewline(text, selStart, selEnd)
+                .let { Triple(it.text, it.selectionStart, it.selectionEnd) }
             else -> return
         }
         if (triple.first == text) return
@@ -1678,7 +1691,7 @@ private fun CaseBar(onTransform: (Int) -> Unit, onClose: () -> Unit) {
     }
 }
 
-/** 文本工具快捷栏（v0.3.36 / v0.3.37）：缩进互转、选区行排序与行尾符切换，复用 [CaseBar] 横向滚动布局。 */
+/** 文本工具快捷栏（v0.3.36 / v0.3.37 / v0.3.39）：缩进互转、选区行排序、行尾符切换与空白清理，复用 [CaseBar] 横向滚动布局。 */
 @Composable
 private fun TextToolBar(onApply: (Int) -> Unit, onClose: () -> Unit) {
     Row(
@@ -1694,6 +1707,8 @@ private fun TextToolBar(onApply: (Int) -> Unit, onClose: () -> Unit) {
         ToolbarButton("Z→A 降序") { onApply(TEXT_SORT_DESC) }
         ToolbarButton("⏎ LF") { onApply(TEXT_EOL_TO_LF) }
         ToolbarButton("⏎ CRLF") { onApply(TEXT_EOL_TO_CRLF) }
+        ToolbarButton("✂ 去行尾空白") { onApply(TEXT_TRIM_TRAILING) }
+        ToolbarButton("⏎ 末尾换行") { onApply(TEXT_FINAL_NEWLINE) }
         Spacer(Modifier.width(8.dp))
         ToolbarButton("关闭") { onClose() }
     }

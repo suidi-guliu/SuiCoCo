@@ -7,6 +7,12 @@ suicoco 是一款原生安卓应用（Kotlin + Jetpack Compose），提供 VSCod
 
 **最终产物**：`app-debug.apk` + `.suicj` 插件包。
 
+## 版本标记口径
+
+- **里程碑版本**（如 **v0.3.4**）：对外发布的 Git tag / GitHub Release，附 APK + 5 个 `.suicj` 产物。
+- **功能迭代序号**（如 v0.3.40）：`RELEASE.md` 记录的纯源码 / 文档小版本，随 `main` 提交推进，不逐个建 tag。
+- 两者**不是语义版本（SemVer）大小比较**：v0.3.40 表示第 40 次功能迭代，晚于里程碑 v0.3.4 发布，数值递增不代表里程碑回退或版本倒退。
+
 ## 五层架构
 
 ```

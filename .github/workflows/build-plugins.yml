@@ -4,6 +4,12 @@ name: build-plugins
 on:
   push:
     branches: [main]
+    # 与 build.yml 同步：纯文档提交无需重打包 .suicj 插件。
+    # 产物提交 chore(release): ... [skip ci] 的跳过机制保持不变，二者互不冲突。
+    paths-ignore:
+      - 'docs/**'
+      - 'RELEASE.md'
+      - '*.md'
   workflow_dispatch:
 
 # 多个 commit 紧邻推送时，串行化产物提交，避免 `git push` 非快进冲突

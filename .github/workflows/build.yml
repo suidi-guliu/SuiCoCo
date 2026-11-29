@@ -3,6 +3,13 @@ name: Build suicoco
 on:
   push:
     branches: [main]
+    # 纯文档提交（docs/**、RELEASE.md、根目录 *.md）不触发完整 APK 编译，
+    # 避免 docs-only 回填产生 failure/cancelled 噪音污染 CI 追溯（2026-11-29 18:00 巡检 P1）。
+    # 源码 / 构建脚本变更仍正常触发双 job；workflow_dispatch 保留手动强制构建入口。
+    paths-ignore:
+      - 'docs/**'
+      - 'RELEASE.md'
+      - '*.md'
   workflow_dispatch:
 
 # 多个 commit 紧邻推送时串行化本 workflow 的运行，避免并发争抢触发

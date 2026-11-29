@@ -2,6 +2,16 @@
 
 > **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 v0.3.4，附 5 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
 
+## v0.3.41 — CI 治理 + 版本口径澄清：docs-only 提交不再触发完整编译
+
+> 响应 2026-11-29 18:00 巡检日报（18:04 留言 `msg_e0f…`）P1「治理 docs-only 提交触发的 CI 编译失败噪音」与 P3「澄清版本标记口径」。在线核对 `main`（上一轮已把 P2 候选②「选中所有匹配项→多光标」落地为 v0.3.40，RELEASE 顶部为 v0.3.40）：P1 经核对 `.github/workflows/build.yml` 与 `build-plugins.yml` 的 `on.push` 均无 `paths-ignore`，纯文档提交仍触发完整 APK 编译、产生 failure/cancelled 噪音，确认未落地；P2 候选①视图级行折叠属 BasicTextField 原生改造大工程，继续排期；P4 真实 arm64 proot 二进制随包需 NDK27 + arm64 真机，沙箱无 SDK/NDK/真机，维持阻塞；P5 阶段4/5/6 todo 无 assignee 属非仓库文件。本轮落地 P1 + P3，递增小版本至 **v0.3.41**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。
+
+- **`.github/workflows/build.yml`（P1 主改动）**：`on.push` 增加 `paths-ignore`：`docs/**`、`RELEASE.md`、`*.md`。纯文档提交（含 RELEASE CI 结果回填、ARCHITECTURE 文档更新）不再触发「编译安卓 APK」+「构建 .suicj 插件」双 job，消除历轮反复出现的 docs-only 编译失败/取消噪音、保持追溯干净；源码、Gradle 配置或构建脚本变更仍正常触发完整编译，`workflow_dispatch` 手动强制构建入口保留。本次推送含 workflow 自身变更（非忽略路径），故会触发一次真实 CI，用以验证新配置语法与编译链路无回归。
+- **`.github/workflows/build-plugins.yml`（P1 配套）**：同步增加相同 `paths-ignore`，避免 docs-only 提交重复打包 `.suicj`；产物提交 `chore(release): build .suicj artifacts [skip ci]` 的既有跳过机制保持不变，两套抑制机制互不冲突。
+- **`README.md`（P3）**：新增「版本标记口径」段，明确 v0.3.4 里程碑 tag/Release 与 v0.3.40 功能迭代序号的区别，强调二者非语义版本比较、v0.3.40 晚于里程碑发布且不构成「版本倒退」，与 `RELEASE.md` 顶部既有惯例说明口径一致。
+- **验证**：两个 workflow 的 YAML 结构与 `on.push.paths-ignore` 语法检查通过；`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过。本地无 JDK21/Android SDK，Gradle 仍 `SDK location not found`（与历轮一致），以在线 CI 为准。**CI 结果**：见本条末尾回填。
+- **未闭环**：真实 arm64 proot 二进制随包（SHA256 + RUNPATH，需 NDK 交叉编译 + arm64 真机）、真机端到端验收、BasicTextField 原生多段选区与视图级行折叠、LSP 与 DAP、阶段4/5/6 todo 无 assignee（非仓库文件）。本轮无新阶段版本，按惯例不建 tag/release。
+
 ## v0.3.40 — 选中所有匹配项 → 多光标：core:editor 查找/多光标桥接内核
 
 > 响应 2026-11-29 11:59 巡检日报（12:07 留言 `msg_2636…`）P2「编辑器增强余项继续排期」。在线核对 `main` HEAD `aa51aec`（RELEASE 顶部 v0.3.39，上一轮已把 P1「补齐 v0.3.37 最终产物 CI 追溯」闭环、并把正则/空白清理落地至 v0.3.38/v0.3.39）：本轮按幂等跳过已闭环的 P1，从 P2 余项挑出 VSCode 高频能力「选中所有匹配项并进入多光标」——复用已有 `FindModel` / `RegexFindModel` / `MultiCursorModel`，新增纯 Kotlin 桥接内核，可离线单测、CI 安全，递增小版本至 **v0.3.40**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。

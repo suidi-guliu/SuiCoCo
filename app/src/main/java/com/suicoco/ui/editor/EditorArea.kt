@@ -63,6 +63,7 @@ import com.suicoco.core.editor.MinimapModel
 import com.suicoco.core.editor.MultiCursorModel
 import com.suicoco.core.editor.RegexFindModel
 import com.suicoco.core.editor.ReplaceModel
+import com.suicoco.core.editor.SelectAllMatchesModel
 import com.suicoco.core.editor.SortLinesModel
 import com.suicoco.core.editor.AutoPairModel
 import com.suicoco.core.editor.SelectionHighlightModel
@@ -126,6 +127,10 @@ fun EditorArea(vm: MainViewModel) {
             )
         }
     }
+    // 选中所有匹配 → 多光标（v0.3.40）：纯 Kotlin SelectAllMatchesModel 把 findMatches 区间
+    // 规划为光标锚点，一次写入 MultiCursorModel；result/notice 提升为状态供查找栏提示。
+    val selectAllModel = remember { SelectAllMatchesModel() }
+    var selectAllNotice by remember { mutableStateOf("") }
     // 查找替换（v0.3.19）：复用 FindModel 的匹配结果，ReplaceModel 只负责纯文本替换，
     // 结果经 vm.updateContent 回写，因此撤销树快照、补全刷新、minimap 重算自动同步。
     val replaceModel = remember { ReplaceModel() }
@@ -239,6 +244,7 @@ fun EditorArea(vm: MainViewModel) {
     LaunchedEffect(findQuery, findIgnoreCase, findWholeWord, findRegex) {
         findIndex = if (findMatches.isEmpty()) -1 else 0
         replaceNotice = ""
+        selectAllNotice = ""
     }
     fun openFind() {
         findOpen = true
@@ -292,6 +298,29 @@ fun EditorArea(vm: MainViewModel) {
         if (replaced == 0) return
         vm.updateContent(path, newText)
         findTick++
+    }
+    // 选中所有匹配项并进入多光标（v0.3.40）：复用 findMatches（字面量/正则两种模式共用），
+    // 纯内核完成区间→锚点规划与容量截断，原子替换光标集合后开启多光标操作条，
+    // 平板无物理键盘亦可点按批量编辑。无匹配时给出提示且不改变既有光标。
+    fun selectAllMatches() {
+        if (findMatches.isEmpty()) {
+            selectAllNotice = "无匹配项"
+            return
+        }
+        val spans = findMatches.map { it.start to it.end }
+        val plan = selectAllModel.plan(spans, activeContent.length)
+        if (plan.isEmpty) {
+            selectAllNotice = "无可用匹配位置"
+            return
+        }
+        val placed = selectAllModel.applyTo(cursorModel, plan, activeContent.length)
+        multiMode = true
+        cursorTick++
+        selectAllNotice = if (plan.truncated || placed < plan.total) {
+            "已选中 $placed 处（共 ${plan.total} 处，超上限已截断）"
+        } else {
+            "已选中 $placed 处匹配 → 多光标"
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize().background(VscodeTheme.EditorBg)) {
@@ -392,6 +421,8 @@ fun EditorArea(vm: MainViewModel) {
                 onToggleRegex = { findRegex = !findRegex },
                 onPrev = { findPrev() },
                 onNext = { findNext() },
+                onSelectAll = { selectAllMatches() },
+                selectNotice = selectAllNotice,
                 onOpenReplace = { openReplace() },
                 replaceVisible = replaceOpen,
                 replacement = replaceText,
@@ -1302,6 +1333,7 @@ private fun MinimapRail(
  * 文件内查找栏（v0.3.18）：纯 UI 映射，匹配计算全交由 [FindModel] 内核。
  * - 输入框即时更新查询；↑/↓ 或回车循环跳转上一个/下一个匹配；
  * - 「Aa」切换忽略大小写、「ab」切换全词匹配、「.*」切换正则模式（v0.3.38），选项变化由上层重算匹配并重置当前项；
+ * - 「⊕全选」把当前所有匹配一次性变为多光标（v0.3.40，复用 [SelectAllMatchesModel] 内核）；
  * - 正则非法时显示提示且不产生匹配；替换串支持 `$0`~`$9` 捕获组展开、`$$` 字面 `$`；
  * - Esc 关闭查找栏；计数显示为「当前/总数」，无匹配时显示 0/0。
  * 仅用 BasicTextField / Row / Text / clickable / FocusRequester 等稳定 API。
@@ -1322,6 +1354,8 @@ private fun FindBar(
     onToggleRegex: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
+    onSelectAll: () -> Unit,
+    selectNotice: String,
     onOpenReplace: () -> Unit,
     replaceVisible: Boolean,
     replacement: String,
@@ -1393,8 +1427,13 @@ private fun FindBar(
                 enabled = true,
                 onClick = onToggleReplace
             )
+            Spacer(Modifier.width(8.dp))
+            ToolbarButton("⊕全选→多光标", enabled = matchCount > 0, onClick = onSelectAll)
             Spacer(Modifier.weight(1f))
             ToolbarButton("关闭 Esc", enabled = true, onClick = onClose)
+        }
+        if (selectNotice.isNotEmpty()) {
+            Text(selectNotice, color = VscodeTheme.Purple, fontSize = 11.sp)
         }
         // 替换行（v0.3.19 / v0.3.38）：Ctrl+H 打开，Enter 替换当前、按钮「全部」批量替换；
         // 字面量模式按原文替换，正则模式支持 $0~$9 捕获组展开与 $$ 字面 $；结果经内核回写，撤销树可整批回退。

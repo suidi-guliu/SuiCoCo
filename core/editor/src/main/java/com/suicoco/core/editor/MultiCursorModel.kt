@@ -82,6 +82,26 @@ class MultiCursorModel(private val maxCursors: Int = DEFAULT_MAX_CURSORS) {
     }
 
     /**
+     * 用 [offsets] 一次性替换整个光标集合（v0.3.40「选中所有匹配项 → 多光标」用）。
+     * 与 [clearCursors] 不同：本方法不会额外保留位置 0 的光标——传入的一组偏移即最终结果，
+     * 因而「选中 N 处匹配」恰好得到 N 个光标（在容量与去重约束内）。
+     * 逐项夹紧到 `[0, textLength]`、去重、受容量上限约束；空输入回退为单光标 0。
+     * @return 实际放置的光标数。
+     */
+    fun replaceAll(offsets: List<Int>, textLength: Int): Int {
+        val next = mutableSetOf<Int>()
+        for (offset in offsets) {
+            if (next.size >= cap) break
+            next.add(clamp(offset, textLength))
+        }
+        if (next.isEmpty()) next.add(0)
+        cursors.clear()
+        cursors.addAll(next)
+        primary = cursors.maxOrNull() ?: 0
+        return cursors.size
+    }
+
+    /**
      * 文本被外部（普通键盘输入）改变后，把所有光标夹紧到新长度并去重。
      * @return 夹紧后的光标集合（升序）。
      */

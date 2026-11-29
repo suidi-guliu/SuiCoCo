@@ -2,6 +2,17 @@
 
 > **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 v0.3.4，附 5 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
 
+## v0.3.40 — 选中所有匹配项 → 多光标：core:editor 查找/多光标桥接内核
+
+> 响应 2026-11-29 11:59 巡检日报（12:07 留言 `msg_2636…`）P2「编辑器增强余项继续排期」。在线核对 `main` HEAD `aa51aec`（RELEASE 顶部 v0.3.39，上一轮已把 P1「补齐 v0.3.37 最终产物 CI 追溯」闭环、并把正则/空白清理落地至 v0.3.38/v0.3.39）：本轮按幂等跳过已闭环的 P1，从 P2 余项挑出 VSCode 高频能力「选中所有匹配项并进入多光标」——复用已有 `FindModel` / `RegexFindModel` / `MultiCursorModel`，新增纯 Kotlin 桥接内核，可离线单测、CI 安全，递增小版本至 **v0.3.40**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。
+
+- **新增 `core/editor/src/main/java/com/suicoco/core/editor/SelectAllMatchesModel.kt`（纯 Kotlin 标准库，可独立编译单测）**：把查找匹配区间 `(start,end)` 规划为多光标锚点。`plan` 支持 `Anchor.START`（匹配起点，插前缀）/ `Anchor.END`（终点，追加后缀），UTF-16 半开区间、去重升序、夹紧到 `[0,textLength]`、非法区间（end<start / 完全越界）跳过，容量默认 64（与 MultiCursorModel 一致）、硬上限 256，返回 `Result(offsets,total,placed,truncated)` 供 UI 区分「全部选中」与「超上限截断」；`applyTo` 经 `MultiCursorModel.replaceAll` 原子替换光标集合；`asSelectionPairs` 可把区间交给 `SelectionHighlightModel` 复用高亮。空输入、空文本、非法容量、越界偏移全部失败安全幂等，零 Android/Compose/三方依赖。
+- **`MultiCursorModel.replaceAll`（同内核增量）**：新增一次性替换整个光标集合的方法，逐项夹紧去重、受容量约束，与 `clearCursors` 不同——不额外保留位置 0 光标，保证「选中 N 处匹配」恰好得到 N 个光标；空输入回退为单光标 0，不改变既有 `addCursor`/`insertAtAll`/`deleteBeforeAll`/`deleteAfterAll`/`columnUp`/`columnDown` 行为。
+- **接线 `app/.../ui/editor/EditorArea.kt`**：查找栏新增「⊕全选→多光标」按钮（`matchCount>0` 时可用），一次把当前所有匹配（字面量/正则两模式共用派生 `findMatches`）写入多光标、自动开启多光标操作条；提示区分「已选中 N 处匹配 → 多光标」与「已选中 N 处（共 M 处，超上限已截断）」；查询/选项变化清空提示。`FindBar` 签名新增 `onSelectAll` / `selectNotice` 两参数，调用处同步；`CodeEditor` 签名与调用未变。按词法排除注释/字符串后括号平衡（圆 1117/1117、花 407/407、方 1/1）。
+- **文档同步**：`docs/ARCHITECTURE.md` §7 追加 v0.3.40 条目，标注为查找与多光标两个既有内核的桥接（非 BasicTextField 原生多段选区，不改变文本/撤销/补全/minimap/折叠行为），LSP 语义级批量重构属后续。
+- **验证**：`SelectAllMatchesModel` + `MultiCursorModel` 经 Kotlin 2.2.20 编译器真实编译并运行 **42 项断言全通过**（空输入/空文本、START/END 锚点、去重、夹紧、越界与非法区间跳过、容量截断与硬上限、UTF-16 emoji 代理对、幂等、`applyTo` 与 `MultiCursorModel` 联动、`asSelectionPairs`；单测初稿暴露 `clearCursors` 残留位置 0 光标问题，已用 `replaceAll` 修复）。`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过。本地无 JDK21/Android SDK，Gradle 仍 `SDK location not found`（与历轮一致），以在线 CI 为准。
+- **未闭环**：真实 arm64 proot 二进制随包（SHA256 + RUNPATH，需 NDK 交叉编译 + arm64 真机）、真机端到端验收、BasicTextField 原生多段选区与视图级行折叠、LSP 与 DAP、阶段4/5/6 todo 无 assignee（非仓库文件）。本轮无新阶段版本，按惯例不建 tag/release。
+
 ## v0.3.39 — 空白清理：core:editor 行尾空白清理 + 末尾换行（文本工具）
 
 > 响应 2026-11-29 05:59 巡检日报（06:02 留言 `msg_abe9…`）P1/P2「编辑器增强余项继续排期」。在线核对 `main` HEAD `45216b78`（RELEASE 顶部 v0.3.38，终态 run `46194871237` 双 job success）：P1「补齐 v0.3.37 最终产物提交 CI 追溯」经 Actions API 核实产物提交 `9e0693f7ff` 的 run `46164317655` / `46164317781` 双 job success、APK 16,669,247 B / suicj 8,060 B，本轮已在 v0.3.37 条目末尾追加并按幂等闭环；P2 候选中的正则模式已由 v0.3.38 落地，本轮从余项挑出 VSCode 高频基础能力「行尾空白清理 + 末尾换行」，纯 Kotlin 标准库内核、可离线单测，递增小版本至 **v0.3.39**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。

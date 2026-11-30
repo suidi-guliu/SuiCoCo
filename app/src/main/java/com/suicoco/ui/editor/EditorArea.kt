@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.suicoco.core.design.VscodeTheme
+import com.suicoco.core.editor.AddSelectionToNextMatchModel
 import com.suicoco.core.editor.AutoIndentModel
 import com.suicoco.core.editor.BlockCommentModel
 import com.suicoco.core.editor.BracketMatchModel
@@ -157,6 +158,15 @@ fun EditorArea(vm: MainViewModel) {
     // 规划为光标锚点，一次写入 MultiCursorModel；result/notice 提升为状态供查找栏提示。
     val selectAllModel = remember { SelectAllMatchesModel() }
     var selectAllNotice by remember { mutableStateOf("") }
+    // 逐个选择匹配 → 多光标（本轮）：纯 Kotlin AddSelectionToNextMatchModel 从当前选区之后定位下一个
+    // 查找匹配、逐个把此前确认的匹配追加为多光标锚点；与 v0.3.40「⊕全选→多光标」职责正交。
+    // Ctrl+D 已被 v0.3.26 占用为「复制行」，故快捷键采用 Ctrl+Shift+D，查找栏另加「⊕下一个」按钮。
+    val addSelModel = remember { AddSelectionToNextMatchModel() }
+    var addSelRequest by remember { mutableStateOf(0) }
+    var addSelNotice by remember { mutableStateOf("") }
+    var addSelSelection by remember { mutableStateOf(0 to 0) } // 内核产出的新选区，经 CodeEditor 回写 fieldValue
+    var addSelTick by remember { mutableStateOf(0) } // 递增触发 CodeEditor 应用 addSelSelection
+    fun requestAddSelectionNext() { addSelRequest++ }
     // 查找替换（v0.3.19）：复用 FindModel 的匹配结果，ReplaceModel 只负责纯文本替换，
     // 结果经 vm.updateContent 回写，因此撤销树快照、补全刷新、minimap 重算自动同步。
     val replaceModel = remember { ReplaceModel() }
@@ -283,6 +293,8 @@ fun EditorArea(vm: MainViewModel) {
         findIndex = if (findMatches.isEmpty()) -1 else 0
         replaceNotice = ""
         selectAllNotice = ""
+        addSelModel.reset() // 查询/选项/选区变化后旧锚点失效，避免逐个选择时混入陈旧匹配
+        addSelNotice = ""
     }
     fun openFind() {
         findOpen = true
@@ -358,6 +370,45 @@ fun EditorArea(vm: MainViewModel) {
             "已选中 $placed 处（共 ${plan.total} 处，超上限已截断）"
         } else {
             "已选中 $placed 处匹配 → 多光标"
+        }
+    }
+
+    // 逐个选择匹配项 → 多光标（本轮）：复用 findMatches（字面量/正则/选区内裁剪三种模式共用），
+    // 纯内核从当前选区之后定位下一个匹配；当用户选区恰好等于某匹配时把该匹配确认并追加为多光标锚点。
+    // 选区经 addSelSelection + addSelTick 回写编辑器，锚点原子写入 cursorModel 并开启多光标操作条。
+    // 与 selectAllMatches（一次性全选）职责正交：本函数逐个追加且支持越过末尾回卷。
+    fun addSelectionNext() {
+        if (activePath == null) return
+        if (findMatches.isEmpty()) {
+            addSelNotice = "无匹配项，先 Ctrl+F 查找"
+            return
+        }
+        val spans = findMatches.map { it.start to it.end }
+        val selStart = activeSelection.first.coerceAtMost(activeContent.length)
+        val selEnd = activeSelection.second.coerceAtMost(activeContent.length)
+        val result = addSelModel.next(spans, selStart, selEnd, activeContent.length)
+        if (!result.found) {
+            addSelNotice = "无可用匹配位置"
+            return
+        }
+        // 回写新选区（禁用反向，内核已规范化为 start<=end），并同步查找栏当前项高亮。
+        addSelSelection = result.selection
+        addSelTick++
+        if (result.matchIndex in findMatches.indices) {
+            findIndex = result.matchIndex
+            findTick++
+        }
+        // 已确认的匹配逐个追加为多光标锚点；首轮（仅选中、未确认）不写入，避免多一个孤立光标。
+        if (result.anchors.isNotEmpty()) {
+            cursorModel.replaceAll(result.anchors, activeContent.length)
+            multiMode = true
+            cursorTick++
+        }
+        addSelNotice = when {
+            result.complete && result.wrapped -> "已确认全部 ${result.anchors.size} 处 → 多光标，已回卷首个匹配"
+            result.wrapped -> "已回卷到首个匹配，确认 ${result.anchors.size} 处"
+            result.added -> "已确认第 ${result.anchors.size} 处 → 多光标，继续下一个"
+            else -> "选中第 ${result.matchIndex + 1}/${findMatches.size} 处，再按一次加入多光标"
         }
     }
 
@@ -469,6 +520,8 @@ fun EditorArea(vm: MainViewModel) {
                 onNext = { findNext() },
                 onSelectAll = { selectAllMatches() },
                 selectNotice = selectAllNotice,
+                onAddNext = { addSelectionNext() },
+                addSelNotice = addSelNotice,
                 onOpenReplace = { openReplace() },
                 replaceVisible = replaceOpen,
                 replacement = replaceText,
@@ -540,12 +593,15 @@ fun EditorArea(vm: MainViewModel) {
                     findIndex = findIndex,
                     findTick = findTick,
                     findModel = findModel,
+                    addSelSelection = addSelSelection,
+                    addSelTick = addSelTick,
                     onOpenFind = { openFind() },
                     onOpenReplace = { openReplace() },
                     onOpenGoToLine = { openGoToLine() },
                     onFindNext = { findNext() },
                     onFindPrev = { findPrev() },
                     onCloseFind = { closeFind() },
+                    onAddNext = { addSelectionNext() },
                     onSelectionChanged = { s, e -> activeSelection = s to e },
                     foldingModel = foldingModel,
                     foldTick = foldTick,
@@ -638,12 +694,15 @@ private fun CodeEditor(
     findIndex: Int,
     findTick: Int,
     findModel: FindModel,
+    addSelSelection: Pair<Int, Int>,
+    addSelTick: Int,
     onOpenFind: () -> Unit,
     onOpenReplace: () -> Unit,
     onOpenGoToLine: () -> Unit,
     onFindNext: () -> Unit,
     onFindPrev: () -> Unit,
     onCloseFind: () -> Unit,
+    onAddNext: () -> Unit,
     onSelectionChanged: (Int, Int) -> Unit,
     foldingModel: FoldingModel,
     foldTick: Int,
@@ -1016,6 +1075,17 @@ private fun CodeEditor(
         }
     }
 
+    // 逐个选择匹配项 → 多光标（本轮）：内核产出的新区间经 addSelTick 回写 fieldValue.selection，
+    // 使 BasicTextField 真正选中该匹配（高亮 + 后续键盘输入作用于选区）；不写文本、不动撤销树。
+    LaunchedEffect(addSelTick) {
+        if (addSelTick > 0) {
+            val len = tab.content.length
+            val s = addSelSelection.first.coerceAtMost(len)
+            val e = addSelSelection.second.coerceAtMost(len)
+            fieldValue = fieldValue.copy(selection = TextRange(s, e))
+        }
+    }
+
     // 代码大纲跳转（v0.3.23）：点击符号经 outlineJumpLine/Tick 传入目标行，平滑滚动到该行居中。
     // 与查找跳转同口径（行号→像素→animateScrollTo），并把光标移到目标行首，保持编辑语义不变。
     LaunchedEffect(outlineJumpTick) {
@@ -1139,6 +1209,11 @@ private fun CodeEditor(
                             }
                             e.isCtrlPressed && !e.isShiftPressed && e.key == Key.D -> {
                                 applyLineOp(LineOperationsModel.DUPLICATE); true
+                            }
+                            // 逐个选择匹配 → 多光标（本轮）：Ctrl+Shift+D。Ctrl+D 自 v0.3.26 起
+                            // 已占用为「复制行」，故此处用 Shift 变体，与既有键位零冲突。
+                            e.isCtrlPressed && e.isShiftPressed && e.key == Key.D -> {
+                                onAddNext(); true
                             }
                             e.isCtrlPressed && e.isShiftPressed && e.key == Key.K -> {
                                 applyLineOp(LineOperationsModel.DELETE); true
@@ -1439,6 +1514,7 @@ private fun MinimapRail(
  * - 输入框即时更新查询；↑/↓ 或回车循环跳转上一个/下一个匹配；
  * - 「Aa」切换忽略大小写、「ab」切换全词匹配、「.*」切换正则模式（v0.3.38）、「选区」切换选区内查找（v0.3.43，仅有选区时可用），选项变化由上层重算匹配并重置当前项；
  * - 「⊕全选」把当前所有匹配一次性变为多光标（v0.3.40，复用 [SelectAllMatchesModel] 内核）；
+ * - 「⊕下一个」逐个选择匹配项并确认锚点追加为多光标（本轮，复用 [AddSelectionToNextMatchModel] 内核，与全选正交）；
  * - 正则非法时显示提示且不产生匹配；替换串支持 `$0`~`$9` 捕获组展开、`$$` 字面 `$`；
  * - Esc 关闭查找栏；计数显示为「当前/总数」，无匹配时显示 0/0。
  * 仅用 BasicTextField / Row / Text / clickable / FocusRequester 等稳定 API。
@@ -1465,6 +1541,8 @@ private fun FindBar(
     onNext: () -> Unit,
     onSelectAll: () -> Unit,
     selectNotice: String,
+    onAddNext: () -> Unit,
+    addSelNotice: String,
     onOpenReplace: () -> Unit,
     replaceVisible: Boolean,
     replacement: String,
@@ -1494,6 +1572,7 @@ private fun FindBar(
                             e.key == Key.Enter -> { onNext(); true }
                             e.key == Key.F3 -> { if (e.isShiftPressed) onPrev() else onNext(); true }
                             e.isCtrlPressed && e.key == Key.H -> { onOpenReplace(); true }
+                            e.isCtrlPressed && e.isShiftPressed && e.key == Key.D -> { onAddNext(); true }
                             e.key == Key.Escape -> { onClose(); true }
                             else -> false
                         }
@@ -1544,11 +1623,16 @@ private fun FindBar(
             )
             Spacer(Modifier.width(8.dp))
             ToolbarButton("⊕全选→多光标", enabled = matchCount > 0, onClick = onSelectAll)
+            Spacer(Modifier.width(8.dp))
+            ToolbarButton("⊕下一个", enabled = matchCount > 0, onClick = onAddNext)
             Spacer(Modifier.weight(1f))
             ToolbarButton("关闭 Esc", enabled = true, onClick = onClose)
         }
         if (selectNotice.isNotEmpty()) {
             Text(selectNotice, color = VscodeTheme.Purple, fontSize = 11.sp)
+        }
+        if (addSelNotice.isNotEmpty()) {
+            Text(addSelNotice, color = VscodeTheme.Purple, fontSize = 11.sp)
         }
         if (selectionNotice.isNotEmpty()) {
             Text(selectionNotice, color = VscodeTheme.FgDim, fontSize = 11.sp)

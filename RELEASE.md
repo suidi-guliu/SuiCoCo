@@ -2,6 +2,18 @@
 
 > **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 v0.3.4，附 5 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
 
+## v0.3.46 — 逐个选择上一个匹配项 → 多光标：core:editor 向前定位内核 + 查找栏/Ctrl+Alt+D 接线
+
+> 响应 2026-12-01 00:14 巡检日报（00:14 留言 `msg_d3aa20d3a33143f799dcdce7adc2b941`）P2「编辑器正交增强：上一个匹配项 → 多光标」。进入时在线核对 `main` HEAD `2f6d0578f61`（RELEASE 顶部 v0.3.45，验证段已回填 CI run 46458115891/46458115779、双 job success、APK 16,703,057 B、插件 8,062 B）：该 23:59 日报尚无回复，其 P1（回填 v0.3.45 CI 追溯）已由上一轮 docs-only 提交 `2f6d057` 闭环，按幂等跳过；本轮落地其 P2，与 v0.3.45「⊕下一个」严格对称。P3（真实 arm64 `libproot.so` 随包需 NDK 交叉编译 + 真机）沙箱无 SDK/NDK/真机维持阻塞，P4（阶段4/5/6 todo 无 assignee）属非仓库文件维持现状。本轮递增小版本至 **v0.3.46**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。
+>
+> **键位说明**：「⊕下一个」为 Ctrl+Shift+D、「⊕上一个」采用 **Ctrl+Alt+D**（Shift 变体已占用、Ctrl+D 自 v0.3.26 占用为复制行，Alt 变体零冲突）；并为 Ctrl+D 复制行分支补 `!isAltPressed` 守卫、Ctrl+Shift+D 分支补 `!isAltPressed`，杜绝三键串扰。查找栏同时提供「⊕上一个」「⊕下一个」按钮供平板点按。
+
+- **新增 `core/editor/src/main/java/com/suicoco/core/editor/AddSelectionToPreviousMatchModel.kt`（纯 Kotlin 标准库，可独立编译单测）**：补齐 VSCode「Add Selection to Previous Find Match」同款逐个确认桥接，与 [AddSelectionToNextMatchModel]（v0.3.45，逐个向后）严格对称。复用 `FindModel` / `RegexFindModel` 已算好的匹配区间，不重做搜索。① 当前选区规范化（反向交换、夹紧到 `[0,textLength]`）；选区恰好等于某匹配时把该匹配起点确认为锚点（去重、受容量约束）并从其起点之前定位上一个匹配；② 折叠光标/手选片段视为新上下文、清空旧锚点，定位包含光标或在光标之前的上一个匹配（起点 <= 光标取最靠近者）；③ 越过开头回卷到末尾匹配（`wrapped`）、`complete` 标记已完成一轮、`matchIndex` 供 UI 同步查找栏高亮；④ 锚点容量默认 64、硬上限 256，匹配集合指纹（查询/选项/文本）变化时自动清空旧锚点避免陈旧偏移误用；⑤ UTF-16 code unit 偏移（中文/emoji 代理对安全）、非法/越界区间跳过、空输入失败安全幂等，零 Android/Compose/三方依赖，core 不依赖 feature 的约束不变。独立编译运行 **55 项断言全通过**（空匹配/光标在匹配间/光标在第一个之前回卷/光标在匹配内/连续确认逐个向前/反向选区/非法区间过滤/手选清空/指纹变化重置/指纹稳定保留/reset 重取/容量截断与 complete/非法容量回退/越界夹紧/UTF-16 emoji/单匹配反复确认/去重/负长度/确定性/只读副本等）。
+- **接线 `app/.../ui/editor/EditorArea.kt`**：顶层 `remember { AddSelectionToPreviousMatchModel() }` + `prevSelNotice` 提示；`addSelectionPrev()` 复用 `findMatches`（字面量/正则/选区内裁剪三种模式共用），与 `addSelectionNext()` 共用 `addSelSelection` + `addSelTick` 回写通道——内核产出的新选区经 `LaunchedEffect(addSelTick)` 回写 `fieldValue.selection`（真正选中该匹配），`matchIndex` 同步查找栏高亮，已确认锚点原子写入 `MultiCursorModel.replaceAll` 并开启多光标操作条。查询/选项/选区变化时 `addSelModel.reset()` 与 `prevSelModel.reset()` 同步清空提示。`CodeEditor` / `FindBar` 新增 `onAddPrev` 回调，查找栏「⊕上一个」「⊕下一个」两按钮并列；编辑器主干与查找栏两处 `onKeyEvent` 新增 Ctrl+Alt+D，并给既有 Ctrl+D（复制行）/Ctrl+Shift+D（下一个）分支补 `!isAltPressed` 守卫防串扰。`CodeEditor` 签名与调用 **56/56**、`FindBar` **33/33** 一致，词法排除注释/字符串后括号平衡（圆 1240/1240、花 468/468、方 1/1）。
+- **文档同步**：`docs/ARCHITECTURE.md` §7 追加 v0.3.46 条目，标注为查找与多光标两个既有内核的向前逐个桥接（非 BasicTextField 原生多段选区），与 v0.3.45「⊕下一个」职责对称、与 v0.3.40「⊕全选→多光标」一次性选取职责正交。
+- **验证**：`AddSelectionToPreviousMatchModel` 经 Kotlin 2.2.20 编译器真实编译并运行 **55 项断言全通过**（单测初稿 1 处用例自身写法问题已修正，非内核缺陷，复测全绿）。`EditorArea.kt` 括号平衡与 56/56、33/33 签名一致性静态校验通过。`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过。本地无 JDK21/Android SDK，Gradle 仍 `SDK location not found`（与历轮一致），以在线 CI 为准。**CI 结果待源码推送后回填。**
+- **未闭环**：真实 arm64 proot 二进制随包（SHA256 + RUNPATH，需 NDK 交叉编译 + arm64 真机）、真机端到端验收、BasicTextField 原生多段选区与视图级行折叠、LSP 与 DAP、阶段4/5/6 todo 无 assignee（非仓库文件）。本轮无新阶段版本，按惯例不建 tag/release。
+
 ## v0.3.45 — 逐个选择匹配项 → 多光标：core:editor 逐个追加内核 + 查找栏/Ctrl+Shift+D 接线
 
 > 响应 2026-11-30 18:00 巡检日报（18:11 留言 `msg_f4d54d79b5f647bfac5de54b58864774`）P1「编辑器正交增强：逐个选择匹配项 → 多光标（Ctrl+D / Add Selection to Next Find Match）」。进入时在线核对 `main` HEAD `4a734acb93`（RELEASE 顶部 v0.3.44，源码终态 `b3c064f9af`，双 job CI success）：该 18:00 日报尚无回复、其 P1 建议的 `AddSelectionToNextMatchModel` 未实现，按幂等落地；P2（paths-ignore docs-only 零触发实证）已闭环幂等跳过，P3（真实 arm64 `libproot.so` 随包需 NDK 交叉编译 + 真机）沙箱无 SDK/NDK/真机维持阻塞，P4（阶段4/5/6 todo 无 assignee）属非仓库文件维持现状。本轮递增小版本至 **v0.3.45**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。

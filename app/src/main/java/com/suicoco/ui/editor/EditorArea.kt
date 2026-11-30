@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.suicoco.core.design.VscodeTheme
 import com.suicoco.core.editor.AddSelectionToNextMatchModel
+import com.suicoco.core.editor.AddSelectionToPreviousMatchModel
 import com.suicoco.core.editor.AutoIndentModel
 import com.suicoco.core.editor.BlockCommentModel
 import com.suicoco.core.editor.BracketMatchModel
@@ -167,6 +168,13 @@ fun EditorArea(vm: MainViewModel) {
     var addSelSelection by remember { mutableStateOf(0 to 0) } // 内核产出的新选区，经 CodeEditor 回写 fieldValue
     var addSelTick by remember { mutableStateOf(0) } // 递增触发 CodeEditor 应用 addSelSelection
     fun requestAddSelectionNext() { addSelRequest++ }
+    // 逐个选择上一个匹配 → 多光标（v0.3.46）：AddSelectionToPreviousMatchModel 与「下一个」严格对称，
+    // 从当前确认锚点向前定位、越过开头回卷末尾。复用 addSelSelection/addSelTick 回写通道与 cursorModel，
+    // 仅独立持有内核状态与提示。快捷键 Ctrl+Alt+D（Ctrl+D 复制行、Ctrl+Shift+D 下一个均已占用），
+    // 并在查找栏加「⊕上一个」按钮供平板点按。
+    val prevSelModel = remember { AddSelectionToPreviousMatchModel() }
+    var prevSelNotice by remember { mutableStateOf("") }
+    fun requestAddSelectionPrev() { addSelRequest++ }
     // 查找替换（v0.3.19）：复用 FindModel 的匹配结果，ReplaceModel 只负责纯文本替换，
     // 结果经 vm.updateContent 回写，因此撤销树快照、补全刷新、minimap 重算自动同步。
     val replaceModel = remember { ReplaceModel() }
@@ -294,7 +302,9 @@ fun EditorArea(vm: MainViewModel) {
         replaceNotice = ""
         selectAllNotice = ""
         addSelModel.reset() // 查询/选项/选区变化后旧锚点失效，避免逐个选择时混入陈旧匹配
+        prevSelModel.reset()
         addSelNotice = ""
+        prevSelNotice = ""
     }
     fun openFind() {
         findOpen = true
@@ -412,6 +422,43 @@ fun EditorArea(vm: MainViewModel) {
         }
     }
 
+    // 逐个选择上一个匹配项 → 多光标（v0.3.46）：与 addSelectionNext 严格对称，复用 findMatches 与
+    // addSelSelection/addSelTick 回写通道；内核从当前确认锚点向前定位、越过开头回卷末尾。
+    fun addSelectionPrev() {
+        if (activePath == null) return
+        if (findMatches.isEmpty()) {
+            prevSelNotice = "无匹配项，先 Ctrl+F 查找"
+            return
+        }
+        val spans = findMatches.map { it.start to it.end }
+        val selStart = activeSelection.first.coerceAtMost(activeContent.length)
+        val selEnd = activeSelection.second.coerceAtMost(activeContent.length)
+        val result = prevSelModel.previous(spans, selStart, selEnd, activeContent.length)
+        if (!result.found) {
+            prevSelNotice = "无可用匹配位置"
+            return
+        }
+        // 回写新选区并同步查找栏当前项高亮；与「下一个」共用同一回写通道。
+        addSelSelection = result.selection
+        addSelTick++
+        if (result.matchIndex in findMatches.indices) {
+            findIndex = result.matchIndex
+            findTick++
+        }
+        // 已确认的匹配逐个追加为多光标锚点；首轮（仅选中、未确认）不写入。
+        if (result.anchors.isNotEmpty()) {
+            cursorModel.replaceAll(result.anchors, activeContent.length)
+            multiMode = true
+            cursorTick++
+        }
+        prevSelNotice = when {
+            result.complete && result.wrapped -> "已确认全部 ${result.anchors.size} 处 → 多光标，已回卷末尾匹配"
+            result.wrapped -> "已回卷到末尾匹配，确认 ${result.anchors.size} 处"
+            result.added -> "已确认第 ${result.anchors.size} 处 → 多光标，继续上一个"
+            else -> "选中第 ${result.matchIndex + 1}/${findMatches.size} 处，再按一次加入多光标"
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize().background(VscodeTheme.EditorBg)) {
         // 标签栏
         Row(
@@ -521,7 +568,9 @@ fun EditorArea(vm: MainViewModel) {
                 onSelectAll = { selectAllMatches() },
                 selectNotice = selectAllNotice,
                 onAddNext = { addSelectionNext() },
+                onAddPrev = { addSelectionPrev() },
                 addSelNotice = addSelNotice,
+                prevSelNotice = prevSelNotice,
                 onOpenReplace = { openReplace() },
                 replaceVisible = replaceOpen,
                 replacement = replaceText,
@@ -602,6 +651,7 @@ fun EditorArea(vm: MainViewModel) {
                     onFindPrev = { findPrev() },
                     onCloseFind = { closeFind() },
                     onAddNext = { addSelectionNext() },
+                    onAddPrev = { addSelectionPrev() },
                     onSelectionChanged = { s, e -> activeSelection = s to e },
                     foldingModel = foldingModel,
                     foldTick = foldTick,
@@ -703,6 +753,7 @@ private fun CodeEditor(
     onFindPrev: () -> Unit,
     onCloseFind: () -> Unit,
     onAddNext: () -> Unit,
+    onAddPrev: () -> Unit,
     onSelectionChanged: (Int, Int) -> Unit,
     foldingModel: FoldingModel,
     foldTick: Int,
@@ -1207,8 +1258,12 @@ private fun CodeEditor(
                                     true
                                 } else false
                             }
-                            e.isCtrlPressed && !e.isShiftPressed && e.key == Key.D -> {
+                            e.isCtrlPressed && !e.isShiftPressed && !e.isAltPressed && e.key == Key.D -> {
                                 applyLineOp(LineOperationsModel.DUPLICATE); true
+                            }
+                            // 逐个选择上一个匹配 → 多光标（v0.3.46）：Ctrl+Alt+D，与「下一个」Ctrl+Shift+D 对称。
+                            e.isCtrlPressed && e.isAltPressed && e.key == Key.D -> {
+                                onAddPrev(); true
                             }
                             // 逐个选择匹配 → 多光标（本轮）：Ctrl+Shift+D。Ctrl+D 自 v0.3.26 起
                             // 已占用为「复制行」，故此处用 Shift 变体，与既有键位零冲突。
@@ -1514,7 +1569,8 @@ private fun MinimapRail(
  * - 输入框即时更新查询；↑/↓ 或回车循环跳转上一个/下一个匹配；
  * - 「Aa」切换忽略大小写、「ab」切换全词匹配、「.*」切换正则模式（v0.3.38）、「选区」切换选区内查找（v0.3.43，仅有选区时可用），选项变化由上层重算匹配并重置当前项；
  * - 「⊕全选」把当前所有匹配一次性变为多光标（v0.3.40，复用 [SelectAllMatchesModel] 内核）；
- * - 「⊕下一个」逐个选择匹配项并确认锚点追加为多光标（本轮，复用 [AddSelectionToNextMatchModel] 内核，与全选正交）；
+ * - 「⊕上一个」逐个选择上一个匹配并确认锚点追加为多光标（v0.3.46，复用 [AddSelectionToPreviousMatchModel] 内核）；
+ * - 「⊕下一个」逐个选择匹配项并确认锚点追加为多光标（v0.3.45，复用 [AddSelectionToNextMatchModel] 内核，与全选正交）；
  * - 正则非法时显示提示且不产生匹配；替换串支持 `$0`~`$9` 捕获组展开、`$$` 字面 `$`；
  * - Esc 关闭查找栏；计数显示为「当前/总数」，无匹配时显示 0/0。
  * 仅用 BasicTextField / Row / Text / clickable / FocusRequester 等稳定 API。
@@ -1542,7 +1598,9 @@ private fun FindBar(
     onSelectAll: () -> Unit,
     selectNotice: String,
     onAddNext: () -> Unit,
+    onAddPrev: () -> Unit,
     addSelNotice: String,
+    prevSelNotice: String,
     onOpenReplace: () -> Unit,
     replaceVisible: Boolean,
     replacement: String,
@@ -1572,7 +1630,8 @@ private fun FindBar(
                             e.key == Key.Enter -> { onNext(); true }
                             e.key == Key.F3 -> { if (e.isShiftPressed) onPrev() else onNext(); true }
                             e.isCtrlPressed && e.key == Key.H -> { onOpenReplace(); true }
-                            e.isCtrlPressed && e.isShiftPressed && e.key == Key.D -> { onAddNext(); true }
+                            e.isCtrlPressed && e.isShiftPressed && !e.isAltPressed && e.key == Key.D -> { onAddNext(); true }
+                            e.isCtrlPressed && e.isAltPressed && e.key == Key.D -> { onAddPrev(); true }
                             e.key == Key.Escape -> { onClose(); true }
                             else -> false
                         }
@@ -1624,6 +1683,8 @@ private fun FindBar(
             Spacer(Modifier.width(8.dp))
             ToolbarButton("⊕全选→多光标", enabled = matchCount > 0, onClick = onSelectAll)
             Spacer(Modifier.width(8.dp))
+            ToolbarButton("⊕上一个", enabled = matchCount > 0, onClick = onAddPrev)
+            Spacer(Modifier.width(8.dp))
             ToolbarButton("⊕下一个", enabled = matchCount > 0, onClick = onAddNext)
             Spacer(Modifier.weight(1f))
             ToolbarButton("关闭 Esc", enabled = true, onClick = onClose)
@@ -1633,6 +1694,9 @@ private fun FindBar(
         }
         if (addSelNotice.isNotEmpty()) {
             Text(addSelNotice, color = VscodeTheme.Purple, fontSize = 11.sp)
+        }
+        if (prevSelNotice.isNotEmpty()) {
+            Text(prevSelNotice, color = VscodeTheme.Purple, fontSize = 11.sp)
         }
         if (selectionNotice.isNotEmpty()) {
             Text(selectionNotice, color = VscodeTheme.FgDim, fontSize = 11.sp)

@@ -51,6 +51,7 @@ import com.suicoco.core.editor.CaseModel
 import com.suicoco.core.editor.CommentModel
 import com.suicoco.core.editor.CursorLayoutModel
 import com.suicoco.core.editor.ExpandSelectionModel
+import com.suicoco.core.editor.FindInSelectionModel
 import com.suicoco.core.editor.FindModel
 import com.suicoco.core.editor.FoldingModel
 import com.suicoco.core.editor.GoToLineModel
@@ -107,6 +108,12 @@ fun EditorArea(vm: MainViewModel) {
     var findIndex by remember { mutableStateOf(-1) } // 当前匹配索引，-1 表示未定位
     var findTick by remember { mutableStateOf(0) } // 触发 CodeEditor 滚动到当前匹配
     val findFocus = remember { FocusRequester() }
+    // 选区内查找（v0.3.43）：把 CodeEditor 当前选区 (anchor, active) 提升到顶层，
+    // 由纯 Kotlin FindInSelectionModel 只保留完全落在选区内的匹配；开关仅在有选区时可用，
+    // 无选区/零宽回退全文查找，不改变既有查找、替换、高亮与多光标行为。
+    val findInSelectionModel = remember { FindInSelectionModel() }
+    var findInSelection by remember { mutableStateOf(false) }
+    var activeSelection by remember { mutableStateOf(0 to 0) } // UTF-16 (anchor, active)
     val activeContent = tabs.find { it.path == activePath }?.content.orEmpty()
     // 正则模式（v0.3.38）：纯 Kotlin RegexFindModel 编译失败安全，非法表达式不参与匹配、
     // 由查找栏显示提示；字面量模式保持 FindModel 原行为不变。两个分支显式同类型，避免 Kotlin 推断退化。
@@ -115,7 +122,7 @@ fun EditorArea(vm: MainViewModel) {
         if (findRegex) regexModel.compile(findQuery, findIgnoreCase) else null
     }
     val findRegexInvalid = findRegex && findQuery.isNotEmpty() && findRegexCompiled == null
-    val findMatches: List<FindModel.Match> = remember(
+    val baseFindMatches: List<FindModel.Match> = remember(
         activeContent, findQuery, findIgnoreCase, findWholeWord, findRegex, findRegexCompiled
     ) {
         if (findRegex) {
@@ -128,6 +135,23 @@ fun EditorArea(vm: MainViewModel) {
             )
         }
     }
+    // 选区内查找（v0.3.43）：只在开关开启且存在有效选区时裁剪上游匹配；
+    // 未开启时原样透传，保证字面量/正则两种模式的既有行为完全不变。
+    val findPlan = remember(baseFindMatches, activeSelection, findInSelection, activeContent.length) {
+        if (findInSelection) {
+            findInSelectionModel.plan(
+                baseFindMatches, activeSelection.first, activeSelection.second, activeContent.length
+            )
+        } else {
+            FindInSelectionModel.Plan(baseFindMatches, baseFindMatches.size, null, false)
+        }
+    }
+    val findMatches: List<FindModel.Match> = findPlan.matches
+    val findSelectionNotice = if (findInSelection && findPlan.selection != null) {
+        if (findPlan.hidden > 0) {
+            "选区内 ${findPlan.inSelection}/${findPlan.total} 处（隐藏 ${findPlan.hidden} 处）"
+        } else "选区内 ${findPlan.inSelection} 处"
+    } else ""
     // 选中所有匹配 → 多光标（v0.3.40）：纯 Kotlin SelectAllMatchesModel 把 findMatches 区间
     // 规划为光标锚点，一次写入 MultiCursorModel；result/notice 提升为状态供查找栏提示。
     val selectAllModel = remember { SelectAllMatchesModel() }
@@ -248,7 +272,7 @@ fun EditorArea(vm: MainViewModel) {
         outlineJumpTick++
     }
     // 查询或选项变化后把当前项重置到首个匹配（空查询为 -1），避免索引指向旧结果。
-    LaunchedEffect(findQuery, findIgnoreCase, findWholeWord, findRegex) {
+    LaunchedEffect(findQuery, findIgnoreCase, findWholeWord, findRegex, findInSelection, activeSelection) {
         findIndex = if (findMatches.isEmpty()) -1 else 0
         replaceNotice = ""
         selectAllNotice = ""
@@ -428,6 +452,10 @@ fun EditorArea(vm: MainViewModel) {
                 onToggleCase = { findIgnoreCase = !findIgnoreCase },
                 onToggleWord = { findWholeWord = !findWholeWord },
                 onToggleRegex = { findRegex = !findRegex },
+                inSelection = findInSelection,
+                selectionAvailable = activeSelection.first != activeSelection.second,
+                onToggleInSelection = { findInSelection = !findInSelection },
+                selectionNotice = findSelectionNotice,
                 onPrev = { findPrev() },
                 onNext = { findNext() },
                 onSelectAll = { selectAllMatches() },
@@ -509,6 +537,7 @@ fun EditorArea(vm: MainViewModel) {
                     onFindNext = { findNext() },
                     onFindPrev = { findPrev() },
                     onCloseFind = { closeFind() },
+                    onSelectionChanged = { s, e -> activeSelection = s to e },
                     foldingModel = foldingModel,
                     foldTick = foldTick,
                     onFoldChanged = { foldTick++ },
@@ -604,6 +633,7 @@ private fun CodeEditor(
     onFindNext: () -> Unit,
     onFindPrev: () -> Unit,
     onCloseFind: () -> Unit,
+    onSelectionChanged: (Int, Int) -> Unit,
     foldingModel: FoldingModel,
     foldTick: Int,
     onFoldChanged: () -> Unit,
@@ -655,6 +685,11 @@ private fun CodeEditor(
             val e = fieldValue.selection.end.coerceAtMost(max)
             fieldValue = TextFieldValue(tab.content, TextRange(s, e))
         }
+    }
+    // 选区内查找（v0.3.43）：把当前选区同步给 EditorArea 顶层供 FindInSelectionModel 过滤，
+    // 只读 selection、不写文本，选区拖拽/键盘选择/程序化定位均自动同步。
+    LaunchedEffect(fieldValue.selection.start, fieldValue.selection.end) {
+        onSelectionChanged(fieldValue.selection.start, fieldValue.selection.end)
     }
     val caretOffset = fieldValue.selection.end.coerceAtMost(tab.content.length)
     val density = LocalDensity.current
@@ -1365,7 +1400,7 @@ private fun MinimapRail(
 /**
  * 文件内查找栏（v0.3.18）：纯 UI 映射，匹配计算全交由 [FindModel] 内核。
  * - 输入框即时更新查询；↑/↓ 或回车循环跳转上一个/下一个匹配；
- * - 「Aa」切换忽略大小写、「ab」切换全词匹配、「.*」切换正则模式（v0.3.38），选项变化由上层重算匹配并重置当前项；
+ * - 「Aa」切换忽略大小写、「ab」切换全词匹配、「.*」切换正则模式（v0.3.38）、「选区」切换选区内查找（v0.3.43，仅有选区时可用），选项变化由上层重算匹配并重置当前项；
  * - 「⊕全选」把当前所有匹配一次性变为多光标（v0.3.40，复用 [SelectAllMatchesModel] 内核）；
  * - 正则非法时显示提示且不产生匹配；替换串支持 `$0`~`$9` 捕获组展开、`$$` 字面 `$`；
  * - Esc 关闭查找栏；计数显示为「当前/总数」，无匹配时显示 0/0。
@@ -1381,6 +1416,10 @@ private fun FindBar(
     wholeWord: Boolean,
     regex: Boolean,
     regexInvalid: Boolean,
+    inSelection: Boolean,
+    selectionAvailable: Boolean,
+    onToggleInSelection: () -> Unit,
+    selectionNotice: String,
     focusRequester: FocusRequester,
     onToggleCase: () -> Unit,
     onToggleWord: () -> Unit,
@@ -1456,6 +1495,12 @@ private fun FindBar(
             )
             Spacer(Modifier.width(8.dp))
             ToolbarButton(
+                text = if (inSelection) "选区 ✓" else "选区",
+                enabled = selectionAvailable,
+                onClick = onToggleInSelection
+            )
+            Spacer(Modifier.width(8.dp))
+            ToolbarButton(
                 text = if (replaceVisible) "替换 ▾" else "替换 ▸",
                 enabled = true,
                 onClick = onToggleReplace
@@ -1467,6 +1512,9 @@ private fun FindBar(
         }
         if (selectNotice.isNotEmpty()) {
             Text(selectNotice, color = VscodeTheme.Purple, fontSize = 11.sp)
+        }
+        if (selectionNotice.isNotEmpty()) {
+            Text(selectionNotice, color = VscodeTheme.FgDim, fontSize = 11.sp)
         }
         // 替换行（v0.3.19 / v0.3.38）：Ctrl+H 打开，Enter 替换当前、按钮「全部」批量替换；
         // 字面量模式按原文替换，正则模式支持 $0~$9 捕获组展开与 $$ 字面 $；结果经内核回写，撤销树可整批回退。

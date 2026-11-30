@@ -58,6 +58,7 @@ import com.suicoco.core.editor.GoToLineModel
 import com.suicoco.core.editor.IndentGuideModel
 import com.suicoco.core.editor.IndentSelectionModel
 import com.suicoco.core.editor.IndentationConvertModel
+import com.suicoco.core.editor.JoinLinesModel
 import com.suicoco.core.editor.LineOperationsModel
 import com.suicoco.core.editor.LineEnding
 import com.suicoco.core.editor.LineEndingModel
@@ -219,6 +220,12 @@ fun EditorArea(vm: MainViewModel) {
     val expandModel = remember { ExpandSelectionModel() }
     var expandRequest by remember { mutableStateOf(0) }
     fun requestExpand() { expandRequest++ }
+    // 合并行（v0.3.44）：纯 Kotlin JoinLinesModel 把当前行与下一行、或选区覆盖的多行拼为一行，
+    // 去行尾空白+单空格连接、跳过空白行，结果经 vm.updateContent 回写、撤销树整步回退；
+    // 工具栏按钮与 Ctrl+J 共用同一 request 通道，光标落在连接点便于连续合并。
+    val joinLinesModel = remember { JoinLinesModel() }
+    var joinLinesRequest by remember { mutableStateOf(0) }
+    fun requestJoinLines() { joinLinesRequest++ }
     // 自动配对括号/引号（v0.3.34）：纯 Kotlin AutoPairModel 比较 onValueChange 的 old/new
     // 推断单字符插入/选区包裹并补右符号，普通 Backspace 成对删除；结果经 vm.updateContent
     // 回写，撤销树整步回退、补全/minimap/查找高亮自动同步。与 BracketMatchModel（跳转/高亮）正交。
@@ -411,6 +418,8 @@ fun EditorArea(vm: MainViewModel) {
             ToolbarButton("⌦ 词", activePath != null) { requestWord(WordMovementModel.DELETE_AFTER) }
             // 智能扩展选区（v0.3.42）：平板无键盘时点按逐级扩大选区，与 Shift+Alt+→ 同效。
             ToolbarButton("⊞ 扩选", activePath != null) { requestExpand() }
+            // 合并行（v0.3.44）：平板无键盘时点按合并当前行与下一行（有选区则合并选区多行），与 Ctrl+J 同效。
+            ToolbarButton("⤵ 合并行", activePath != null) { requestJoinLines() }
             Spacer(Modifier.width(12.dp))
             ToolbarButton(
                 text = if (caseOpen) "Aa 大小写 ON" else "Aa 大小写",
@@ -560,6 +569,8 @@ fun EditorArea(vm: MainViewModel) {
                     wordKind = wordKind,
                     expandModel = expandModel,
                     expandRequest = expandRequest,
+                    joinLinesModel = joinLinesModel,
+                    joinLinesRequest = joinLinesRequest,
                     autoPairModel = autoPairModel,
                     indentSelectionModel = indentSelectionModel,
                     indentSelRequest = indentSelRequest,
@@ -656,6 +667,8 @@ private fun CodeEditor(
     wordKind: Int,
     expandModel: ExpandSelectionModel,
     expandRequest: Int,
+    joinLinesModel: JoinLinesModel,
+    joinLinesRequest: Int,
     autoPairModel: AutoPairModel,
     indentSelectionModel: IndentSelectionModel,
     indentSelRequest: Int,
@@ -974,6 +987,25 @@ private fun CodeEditor(
         if (expandRequest > 0) applyExpandSelection()
     }
 
+    // 合并行（v0.3.44）：有选区合并选区覆盖的多行，折叠光标合并当前行与下一行。
+    // 结果经 vm.updateContent 回写——撤销树可整步回退，补全/minimap/查找高亮自动刷新；
+    // 光标落在连接点便于连续 Ctrl+J。工具栏按钮与 Ctrl+J 共用此函数。
+    fun applyJoinLines() {
+        val text = tab.content
+        if (text.isEmpty()) return
+        val selStart = fieldValue.selection.start.coerceAtMost(text.length)
+        val selEnd = fieldValue.selection.end.coerceAtMost(text.length)
+        val result = joinLinesModel.join(text, selStart, selEnd) ?: return
+        if (result.text == text) return
+        vm.updateContent(tab.path, result.text)
+        fieldValue = fieldValue.copy(
+            selection = TextRange(result.caret.coerceAtMost(result.text.length))
+        )
+    }
+    LaunchedEffect(joinLinesRequest) {
+        if (joinLinesRequest > 0) applyJoinLines()
+    }
+
     // F3 / Ctrl+F 跳转后滚动到当前匹配所在行：用 CursorLayoutModel 求匹配起点的行号，
     // 换算为像素后平滑滚动；findTick 变化才触发，输入过程（findIndex=0）也会定位首个匹配。
     LaunchedEffect(findTick, findIndex) {
@@ -1110,6 +1142,11 @@ private fun CodeEditor(
                             }
                             e.isCtrlPressed && e.isShiftPressed && e.key == Key.K -> {
                                 applyLineOp(LineOperationsModel.DELETE); true
+                            }
+                            // 合并行（v0.3.44）：Ctrl+J 合并当前行与下一行（有选区则合并选区多行），
+                            // 与工具栏「⤵ 合并行」共用 applyJoinLines，光标落在连接点便于连续合并。
+                            e.isCtrlPressed && e.key == Key.J -> {
+                                applyJoinLines(); true
                             }
                             // 自动缩进（v0.3.24）：回车延续/增加一级缩进，Tab/Shift+Tab 缩进与反缩进。
                             // 仅在内核确实改变文本时消费按键，其它场景交还 BasicTextField 默认行为。

@@ -2,6 +2,16 @@
 
 > **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 v0.3.4，附 5 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
 
+## v0.3.44 — 合并行（Join Lines）：core:editor 行拼接内核 + 工具栏/Ctrl+J 接线
+
+> 响应 2026-11-30 12:00 巡检日报（12:04 留言 `msg_0517f85ac32d4e32bfcbc6769fe4b757`）P1「继续编辑器正交增强」。进入时在线核对 `main` HEAD `9b3a770e2b34`（RELEASE 顶部 v0.3.43）：上一轮已把 05:59 日报 P1「选区内查找」落地为 v0.3.43，本条 12:00 日报尚无回复、其 P1 建议的「选区内查找」已实现，按幂等跳过重复劳动；P2（paths-ignore docs-only 零触发实证）已闭环按幂等跳过，P3（真实 arm64 `libproot.so` 随包需 NDK 交叉编译 + 真机）沙箱无 SDK/NDK/真机维持阻塞，P4（阶段4/5/6 todo 无 assignee）属非仓库文件维持现状。本轮延续「编辑器正交增强」方向，从余项挑出 VSCode 最高频基础能力之一「合并行（Ctrl+J）」——与既有 `LineOperationsModel`（上移/下移/复制/删除行）正交，新增纯 Kotlin 行拼接内核并接工具栏与快捷键，递增小版本至 **v0.3.44**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。
+
+- **新增 `core/editor/src/main/java/com/suicoco/core/editor/JoinLinesModel.kt`（纯 Kotlin 标准库，可独立编译单测）**：补齐 VSCode「Join Lines / Ctrl+J」同款纯逻辑层。① 折叠光标（无选区或同行内选区）合并当前行与下一行，有选区则合并选区覆盖的首末行，反向选区先取 min/max 规范化，末行无可合并返回 null；② 每行先 `trimEnd` 去行尾空白（空格/tab），非空行以单个空格连接，纯空白行跳过避免多余空格，行首缩进原样保留；③ 合并区间的换行符移除、边界换行符按原字节保留，CRLF / LF / 孤立 CR 混排安全；④ UTF-16 code unit 偏移（中文/emoji 代理对安全），光标同步到「第一行内容末尾」的连接点便于连续 Ctrl+J；⑤ 越界夹紧，空文本/单行/末行/200 万字符超容量失败安全幂等，零 Android/Compose/三方依赖，core 不依赖 feature 的约束不变。独立编译运行 **45 项断言全通过**。
+- **接线 `app/.../ui/editor/EditorArea.kt`**：顶层 `remember { JoinLinesModel() }` 与 `joinLinesRequest` 请求通道；工具栏行操作区新增「⤵ 合并行」按钮（平板无物理键盘亦可点按），`onKeyEvent` 新增 Ctrl+J，二者共用 `applyJoinLines()`——有选区合并选区多行、无选区合并当前行+下一行，结果经 `MainViewModel.updateContent` 回写、撤销树整步回退，光标落在连接点便于连续合并；补全/minimap/查找高亮随内容自动刷新，`CodeEditor` 签名与调用 52/52 一致。`EditorArea` 词法排除注释/字符串后括号平衡（圆 1175/1175、花 433/433、方 1/1）。
+- **文档同步**：`docs/ARCHITECTURE.md` §7 追加 v0.3.44 条目，标注为纯文本行级拼接（非 LSP 格式化），与 `LineOperationsModel` 职责正交。
+- **验证**：`JoinLinesModel` 经 Kotlin 2.2.20 编译器真实编译并运行 **45 项断言全通过**（折叠光标/选区多行/反向选区/同行内选区/行尾空白清理/单空格连接/空白行跳过/CRLF·LF·CR 混排/UTF-16 emoji 与中文/光标连接点/连续合并/越界夹紧/超容量失败安全/确定性）。`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过。`EditorArea` 括号平衡与 52/52 签名一致性静态校验通过。本地无 JDK21/Android SDK，Gradle 仍 `SDK location not found`（与历轮一致），以在线 CI 为准。**CI 结果（本版自身 run）**：待推送后回填。
+- **未闭环**：真实 arm64 proot 二进制随包（SHA256 + RUNPATH，需 NDK 交叉编译 + arm64 真机）、真机端到端验收、BasicTextField 原生多段选区与视图级行折叠、LSP 与 DAP、阶段4/5/6 todo 无 assignee（非仓库文件）。本轮无新阶段版本，按惯例不建 tag/release。
+
 ## v0.3.43 — 选区内查找（Find in Selection）：core:editor 匹配裁剪内核 + 查找栏开关
 
 > 响应 2026-11-30 05:59 巡检日报（06:04 留言 `msg_fdcd174d234d48468e5035f0dfe60590`）P1「编辑器增强余项继续排期」。进入时在线核对 `main` HEAD `68e7afd21be1`（RELEASE 顶部 v0.3.42）：上一轮已把 23:59 日报 P2「智能扩展选区」落地为 v0.3.42，本条 05:59 日报尚无回复、其 P1 建议的「选区内查找（Find in Selection）」未实现，P2（paths-ignore docs-only 零触发实证）已闭环按幂等跳过，P3（真实 arm64 `libproot.so` 随包需 NDK 交叉编译 + 真机）沙箱无 SDK/NDK/真机维持阻塞，P4（阶段4/5/6 todo 无 assignee）属非仓库文件维持现状。本轮从 P1 落地 VSCode 高频能力「选区内查找」——复用 `FindModel` / `RegexFindModel` 与 `SelectionHighlightModel`，新增纯 Kotlin 匹配裁剪内核并接查找栏开关，递增小版本至 **v0.3.43**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。

@@ -53,6 +53,7 @@ import com.suicoco.core.editor.CaseModel
 import com.suicoco.core.editor.CommentModel
 import com.suicoco.core.editor.CursorLayoutModel
 import com.suicoco.core.editor.ExpandSelectionModel
+import com.suicoco.core.editor.ExpandLineSelectionModel
 import com.suicoco.core.editor.ShrinkSelectionModel
 import com.suicoco.core.editor.FindInSelectionModel
 import com.suicoco.core.editor.FindModel
@@ -245,6 +246,12 @@ fun EditorArea(vm: MainViewModel) {
     val shrinkModel = remember { ShrinkSelectionModel() }
     var shrinkRequest by remember { mutableStateOf(0) }
     fun requestShrink() { shrinkRequest++ }
+    // 扩展行选区（v0.3.48）：纯 Kotlin ExpandLineSelectionModel 只做纯行级扩展——
+    // 折叠光标一次选中当前整行、再按逐行向下扩展，与词块/括号阶梯扩选、缩选职责正交；
+    // 只改选区不改文本、不动撤销树；工具栏按钮与 Ctrl+L 共用同一 request 通道。
+    val expandLineModel = remember { ExpandLineSelectionModel() }
+    var expandLineRequest by remember { mutableStateOf(0) }
+    fun requestExpandLine() { expandLineRequest++ }
     // 合并行（v0.3.44）：纯 Kotlin JoinLinesModel 把当前行与下一行、或选区覆盖的多行拼为一行，
     // 去行尾空白+单空格连接、跳过空白行，结果经 vm.updateContent 回写、撤销树整步回退；
     // 工具栏按钮与 Ctrl+J 共用同一 request 通道，光标落在连接点便于连续合并。
@@ -525,6 +532,8 @@ fun EditorArea(vm: MainViewModel) {
             ToolbarButton("⊞ 扩选", activePath != null) { requestExpand() }
             // 收缩选区（v0.3.47）：平板无键盘时点按逐级缩小选区，与 Shift+Alt+← 同效。
             ToolbarButton("⊟ 缩选", activePath != null) { requestShrink() }
+            // 扩展行选区（v0.3.48）：平板无键盘时点按选中当前整行并逐行向下扩展，与 Ctrl+L 同效。
+            ToolbarButton("⇥ 行选", activePath != null) { requestExpandLine() }
             // 合并行（v0.3.44）：平板无键盘时点按合并当前行与下一行（有选区则合并选区多行），与 Ctrl+J 同效。
             ToolbarButton("⤵ 合并行", activePath != null) { requestJoinLines() }
             Spacer(Modifier.width(12.dp))
@@ -686,6 +695,8 @@ fun EditorArea(vm: MainViewModel) {
                     expandRequest = expandRequest,
                     shrinkModel = shrinkModel,
                     shrinkRequest = shrinkRequest,
+                    expandLineModel = expandLineModel,
+                    expandLineRequest = expandLineRequest,
                     joinLinesModel = joinLinesModel,
                     joinLinesRequest = joinLinesRequest,
                     autoPairModel = autoPairModel,
@@ -790,6 +801,8 @@ private fun CodeEditor(
     expandRequest: Int,
     shrinkModel: ShrinkSelectionModel,
     shrinkRequest: Int,
+    expandLineModel: ExpandLineSelectionModel,
+    expandLineRequest: Int,
     joinLinesModel: JoinLinesModel,
     joinLinesRequest: Int,
     autoPairModel: AutoPairModel,
@@ -1125,6 +1138,21 @@ private fun CodeEditor(
         if (shrinkRequest > 0) applyShrinkSelection()
     }
 
+    // 扩展行选区（v0.3.48）：内核只做纯行级扩展，不改文本、不动撤销树；
+    // 工具栏连点或连续 Ctrl+L 即逐行向下扩展，到文末后内核 changed=false 幂等。
+    fun applyExpandLineSelection() {
+        val text = tab.content
+        if (text.isEmpty()) return
+        val selStart = fieldValue.selection.start.coerceAtMost(text.length)
+        val selEnd = fieldValue.selection.end.coerceAtMost(text.length)
+        val result = expandLineModel.expandLine(text, selStart, selEnd)
+        if (!result.changed) return
+        fieldValue = fieldValue.copy(selection = TextRange(result.start, result.end))
+    }
+    LaunchedEffect(expandLineRequest) {
+        if (expandLineRequest > 0) applyExpandLineSelection()
+    }
+
     // 合并行（v0.3.44）：有选区合并选区覆盖的多行，折叠光标合并当前行与下一行。
     // 结果经 vm.updateContent 回写——撤销树可整步回退，补全/minimap/查找高亮自动刷新；
     // 光标落在连接点便于连续 Ctrl+J。工具栏按钮与 Ctrl+J 共用此函数。
@@ -1244,6 +1272,12 @@ private fun CodeEditor(
                             }
                             e.isCtrlPressed && e.isShiftPressed && e.key == Key.L -> {
                                 applyCase(CaseModel.LOWER); true
+                            }
+                            // 扩展行选区（v0.3.48）：Ctrl+L 选中当前整行，再按逐行向下扩展；
+                            // 与工具栏「⇥ 行选」共用 applyExpandLineSelection；Shift 变体留给小写转换。
+                            e.isCtrlPressed && !e.isShiftPressed && !e.isAltPressed &&
+                                e.key == Key.L -> {
+                                applyExpandLineSelection(); true
                             }
                             // 行操作（v0.3.26）：Alt+↑/↓ 上下移动整行，Ctrl+D 复制行，Ctrl+Shift+K 删除行。
                             e.isAltPressed &&

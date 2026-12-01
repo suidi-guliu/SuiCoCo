@@ -2,6 +2,16 @@
 
 > **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 v0.3.4，附 5 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
 
+## v0.3.47 — 收缩选区（Shrink Selection）：core:editor 逐级收缩内核 + 工具栏/Shift+Alt+← 接线
+
+> 响应 2026-12-01 12:00 巡检日报（12:08 留言 `msg_365673f155514a32989e629e7b84d6c8`）P1「编辑器正交增强：收缩选区 Shrink Selection（Shift+Alt+←）」。进入时在线核对 `main` HEAD `480840aa8a`（RELEASE 顶部 v0.3.46，源码终态 `584df43d5518`、双 job CI success、APK 16,709,602 B、插件 8,060 B）：该 12:00 日报尚无回复、其 P1 建议的 `ShrinkSelectionModel` 未实现（在线 editor 目录无该文件），按幂等落地；P2（CI 限流韧性可幂等跳过，当前双 job 已绿）维持现状，P3（真实 arm64 `libproot.so` 随包需 NDK 交叉编译 + 真机）沙箱无 SDK/NDK/真机维持阻塞，P4（阶段4/5/6 todo 无 assignee）属非仓库文件维持现状。本轮递增小版本至 **v0.3.47**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。
+
+- **新增 `core/editor/src/main/java/com/suicoco/core/editor/ShrinkSelectionModel.kt`（纯 Kotlin 标准库，可独立编译单测）**：补齐 VSCode「Shrink Selection / Shift+Alt+←」同款反向能力，与 [ExpandSelectionModel]（v0.3.42，Shift+Alt+→ 逐级扩大）严格对称。复用 `WordMovementModel` 词块判定与 `BracketMatchModel` 括号配对，按「全文 → 整行含行尾符 → 整行内容 → 含括号 → 括号内部 → 词块 → 折叠光标」逐级收缩：① 全文收缩到起点行整行（含行尾符）、整行含行尾符收缩到整行内容、整行内容收缩到行内最外层括号或首个词块；② 含括号收缩到括号内部、括号内部收缩到起点词块、词块收缩到折叠光标；③ `Stage` 标注到达层级（NONE/LINE/BRACKET/BRACKET_INNER/WORD/CARET），`changed` 标记是否真的改变以支持幂等，单次收缩严格单调变小（新区间为真子集），重复调用收敛到折叠光标后 `changed=false`；④ 反向选区先规范化、越界夹紧、跨行选区直接走整行收缩、空括号/空行/纯空白行失败安全；⑤ UTF-16 code unit 偏移（中文/emoji 代理对安全）、CRLF/LF/孤立 CR 同口径、200 万字符容量上限，零 Android/Compose/三方依赖，core 不依赖 feature 的约束不变。独立编译运行 **44 项断言全通过**（空输入/折叠光标幂等/全文→整行/整行含行尾符→内容/空行折叠/含括号→内部/空括号折叠/整行内容→最外层括号/内部→词块/词块→折叠/反向选区/越界夹紧/跨行/CRLF/单调收敛幂等/纯空白行/任意区间等）。
+- **接线 `app/.../ui/editor/EditorArea.kt`**：顶层 `remember { ShrinkSelectionModel() }` + `shrinkRequest` 请求通道；工具栏「⊞ 扩选」后新增「⊟ 缩选」按钮（平板无物理键盘亦可点按），`onKeyEvent` 新增 Shift+Alt+←（与既有 Ctrl+← 单词移动的 `!isShiftPressed` 守卫互斥、与 Shift+Alt+→ 扩选对称），二者共用 `applyShrinkSelection()`——只改 `TextFieldValue.selection` 不碰文本、不动撤销树，连续 Shift+Alt+← 或连点按钮逐级收缩、到折叠光标后内核 `changed=false` 幂等。`CodeEditor` 签名与调用新增 `shrinkModel` / `shrinkRequest` 两参数，词法统计全文件花括号平衡（500/500）。
+- **文档同步**：`docs/ARCHITECTURE.md` §7 追加 v0.3.47 条目，标注为纯词法启发式（非 LSP 语义选择/结构化选择），与 `ExpandSelectionModel` / `WordMovementModel` / `BracketMatchModel` 职责对称/正交。
+- **验证**：`ShrinkSelectionModel` 经 Kotlin 2.2.20 编译器真实编译并运行 **44 项断言全通过**。`EditorArea.kt` 花括号平衡静态校验通过。`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过。本地无 JDK21/Android SDK，Gradle 仍 `SDK location not found`（与历轮一致），以在线 CI 为准。**CI 结果（本版自身 run）**：待推送后由在线 Actions 回填。
+- **未闭环**：真实 arm64 proot 二进制随包（SHA256 + RUNPATH，需 NDK 交叉编译 + arm64 真机）、真机端到端验收、BasicTextField 原生多段选区与视图级行折叠、LSP 与 DAP、阶段4/5/6 todo 无 assignee（非仓库文件）。本轮无新阶段版本，按惯例不建 tag/release。
+
 ## v0.3.46 — 逐个选择上一个匹配项 → 多光标：core:editor 向前定位内核 + 查找栏/Ctrl+Alt+D 接线
 
 > 响应 2026-12-01 00:14 巡检日报（00:14 留言 `msg_d3aa20d3a33143f799dcdce7adc2b941`）P2「编辑器正交增强：上一个匹配项 → 多光标」。进入时在线核对 `main` HEAD `2f6d0578f61`（RELEASE 顶部 v0.3.45，验证段已回填 CI run 46458115891/46458115779、双 job success、APK 16,703,057 B、插件 8,062 B）：该 23:59 日报尚无回复，其 P1（回填 v0.3.45 CI 追溯）已由上一轮 docs-only 提交 `2f6d057` 闭环，按幂等跳过；本轮落地其 P2，与 v0.3.45「⊕下一个」严格对称。P3（真实 arm64 `libproot.so` 随包需 NDK 交叉编译 + 真机）沙箱无 SDK/NDK/真机维持阻塞，P4（阶段4/5/6 todo 无 assignee）属非仓库文件维持现状。本轮递增小版本至 **v0.3.46**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。

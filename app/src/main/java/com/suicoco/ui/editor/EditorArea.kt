@@ -53,6 +53,7 @@ import com.suicoco.core.editor.CaseModel
 import com.suicoco.core.editor.CommentModel
 import com.suicoco.core.editor.CursorLayoutModel
 import com.suicoco.core.editor.ExpandSelectionModel
+import com.suicoco.core.editor.ShrinkSelectionModel
 import com.suicoco.core.editor.FindInSelectionModel
 import com.suicoco.core.editor.FindModel
 import com.suicoco.core.editor.FoldingModel
@@ -238,6 +239,12 @@ fun EditorArea(vm: MainViewModel) {
     val expandModel = remember { ExpandSelectionModel() }
     var expandRequest by remember { mutableStateOf(0) }
     fun requestExpand() { expandRequest++ }
+    // 收缩选区（v0.3.47）：纯 Kotlin ShrinkSelectionModel 与 ExpandSelectionModel 严格对称，
+    // 按「全文 → 整行含行尾符 → 整行内容 → 含括号 → 括号内部 → 词块 → 折叠光标」逐级缩小选区，
+    // 只改选区不改文本、不动撤销树；工具栏按钮与 Shift+Alt+← 共用同一 request 通道，连点收缩。
+    val shrinkModel = remember { ShrinkSelectionModel() }
+    var shrinkRequest by remember { mutableStateOf(0) }
+    fun requestShrink() { shrinkRequest++ }
     // 合并行（v0.3.44）：纯 Kotlin JoinLinesModel 把当前行与下一行、或选区覆盖的多行拼为一行，
     // 去行尾空白+单空格连接、跳过空白行，结果经 vm.updateContent 回写、撤销树整步回退；
     // 工具栏按钮与 Ctrl+J 共用同一 request 通道，光标落在连接点便于连续合并。
@@ -516,6 +523,8 @@ fun EditorArea(vm: MainViewModel) {
             ToolbarButton("⌦ 词", activePath != null) { requestWord(WordMovementModel.DELETE_AFTER) }
             // 智能扩展选区（v0.3.42）：平板无键盘时点按逐级扩大选区，与 Shift+Alt+→ 同效。
             ToolbarButton("⊞ 扩选", activePath != null) { requestExpand() }
+            // 收缩选区（v0.3.47）：平板无键盘时点按逐级缩小选区，与 Shift+Alt+← 同效。
+            ToolbarButton("⊟ 缩选", activePath != null) { requestShrink() }
             // 合并行（v0.3.44）：平板无键盘时点按合并当前行与下一行（有选区则合并选区多行），与 Ctrl+J 同效。
             ToolbarButton("⤵ 合并行", activePath != null) { requestJoinLines() }
             Spacer(Modifier.width(12.dp))
@@ -675,6 +684,8 @@ fun EditorArea(vm: MainViewModel) {
                     wordKind = wordKind,
                     expandModel = expandModel,
                     expandRequest = expandRequest,
+                    shrinkModel = shrinkModel,
+                    shrinkRequest = shrinkRequest,
                     joinLinesModel = joinLinesModel,
                     joinLinesRequest = joinLinesRequest,
                     autoPairModel = autoPairModel,
@@ -777,6 +788,8 @@ private fun CodeEditor(
     wordKind: Int,
     expandModel: ExpandSelectionModel,
     expandRequest: Int,
+    shrinkModel: ShrinkSelectionModel,
+    shrinkRequest: Int,
     joinLinesModel: JoinLinesModel,
     joinLinesRequest: Int,
     autoPairModel: AutoPairModel,
@@ -1097,6 +1110,21 @@ private fun CodeEditor(
         if (expandRequest > 0) applyExpandSelection()
     }
 
+    // 收缩选区（v0.3.47）：内核只算下一级更小的区间，不改文本、不动撤销树；
+    // 工具栏连点或连续 Shift+Alt+← 即可逐级缩小选区，到折叠光标后内核 changed=false 幂等。
+    fun applyShrinkSelection() {
+        val text = tab.content
+        if (text.isEmpty()) return
+        val selStart = fieldValue.selection.start.coerceAtMost(text.length)
+        val selEnd = fieldValue.selection.end.coerceAtMost(text.length)
+        val result = shrinkModel.shrink(text, selStart, selEnd)
+        if (!result.changed) return
+        fieldValue = fieldValue.copy(selection = TextRange(result.start, result.end))
+    }
+    LaunchedEffect(shrinkRequest) {
+        if (shrinkRequest > 0) applyShrinkSelection()
+    }
+
     // 合并行（v0.3.44）：有选区合并选区覆盖的多行，折叠光标合并当前行与下一行。
     // 结果经 vm.updateContent 回写——撤销树可整步回退，补全/minimap/查找高亮自动刷新；
     // 光标落在连接点便于连续 Ctrl+J。工具栏按钮与 Ctrl+J 共用此函数。
@@ -1244,6 +1272,11 @@ private fun CodeEditor(
                             // 与工具栏「⊞ 扩选」共用 applyExpandSelection；不拦截其它组合键。
                             e.isShiftPressed && e.isAltPressed && e.key == Key.DirectionRight -> {
                                 applyExpandSelection(); true
+                            }
+                            // 收缩选区（v0.3.47）：Shift+Alt+← 逐级缩小选区，
+                            // 与工具栏「⊟ 缩选」共用 applyShrinkSelection；不拦截其它组合键。
+                            e.isShiftPressed && e.isAltPressed && e.key == Key.DirectionLeft -> {
+                                applyShrinkSelection(); true
                             }
                             // 自动配对（v0.3.34）：光标处于成对符号中间时普通 Backspace 一次删两个，
                             // 有选区/不成对/越界则交还 BasicTextField 默认退格（删单个字符或选区）。

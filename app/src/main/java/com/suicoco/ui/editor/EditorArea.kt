@@ -56,6 +56,7 @@ import com.suicoco.core.editor.CursorLayoutModel
 import com.suicoco.core.editor.ExpandSelectionModel
 import com.suicoco.core.editor.ExpandLineSelectionModel
 import com.suicoco.core.editor.ShrinkSelectionModel
+import com.suicoco.core.editor.TransposeModel
 import com.suicoco.core.editor.FindInSelectionModel
 import com.suicoco.core.editor.FindModel
 import com.suicoco.core.editor.FoldingModel
@@ -261,6 +262,12 @@ fun EditorArea(vm: MainViewModel) {
     var insertLineRequest by remember { mutableStateOf(0) }
     var insertLineKind by remember { mutableStateOf(InsertLineModel.BELOW) }
     fun requestInsertLine(kind: Int) { insertLineKind = kind; insertLineRequest++ }
+    // 字符转置（v0.3.51）：纯 Kotlin TransposeModel 交换光标两侧相邻字符 / 反转选区字符顺序，
+    // VSCode Ctrl+T 同款；折叠光标时 caret 落在被交换两字符之后、选区时保持原片段选中。
+    // 工具栏按钮与快捷键共用同一 request 通道，结果经 vm.updateContent 回写、撤销树整步回退。
+    val transposeModel = remember { TransposeModel() }
+    var transposeRequest by remember { mutableStateOf(0) }
+    fun requestTranspose() { transposeRequest++ }
     // 光标位置历史导航（v0.3.50）：纯 Kotlin CursorHistoryModel 记录查找/大纲/转到行/括号跳转的
     // 光标锚点栈，Ctrl+- / Ctrl+Shift+- 回退/前进。目标偏移经 historyTargetOffset + historyTick
     // 传给 CodeEditor，复用 goto 同款「偏移→行→像素→animateScrollTo」滚动锚点定位；
@@ -601,6 +608,8 @@ fun EditorArea(vm: MainViewModel) {
             // 插入新行（v0.3.49）：平板无键盘时点按在上方/下方插入空行，与 Ctrl+Shift+Enter / Ctrl+Enter 同效。
             ToolbarButton("⏎ 上插行", activePath != null) { requestInsertLine(InsertLineModel.ABOVE) }
             ToolbarButton("⏎ 下插行", activePath != null) { requestInsertLine(InsertLineModel.BELOW) }
+            // 字符转置（v0.3.51）：平板无键盘时点按交换光标两侧字符 / 反转选区，与 Ctrl+T 同效。
+            ToolbarButton("⇄ 转置", activePath != null) { requestTranspose() }
             Spacer(Modifier.width(12.dp))
             ToolbarButton(
                 text = if (caseOpen) "Aa 大小写 ON" else "Aa 大小写",
@@ -771,6 +780,8 @@ fun EditorArea(vm: MainViewModel) {
                     insertLineModel = insertLineModel,
                     insertLineRequest = insertLineRequest,
                     insertLineKind = insertLineKind,
+                    transposeModel = transposeModel,
+                    transposeRequest = transposeRequest,
                     autoPairModel = autoPairModel,
                     indentSelectionModel = indentSelectionModel,
                     indentSelRequest = indentSelRequest,
@@ -884,6 +895,8 @@ private fun CodeEditor(
     insertLineModel: InsertLineModel,
     insertLineRequest: Int,
     insertLineKind: Int,
+    transposeModel: TransposeModel,
+    transposeRequest: Int,
     autoPairModel: AutoPairModel,
     indentSelectionModel: IndentSelectionModel,
     indentSelRequest: Int,
@@ -1277,6 +1290,25 @@ private fun CodeEditor(
         if (insertLineRequest > 0) applyInsertLine(insertLineKind)
     }
 
+    // 字符转置（v0.3.51）：折叠光标交换两侧相邻字符，有选区则反转选区字符顺序；
+    // 结果经 vm.updateContent 回写——撤销树整步回退，补全/minimap/查找高亮自动刷新。
+    // 工具栏按钮与 Ctrl+T 共用此函数；失败安全（换行边界/单字符/空文档）时内核返回 null、不改文本。
+    fun applyTranspose() {
+        val text = tab.content
+        val s = fieldValue.selection.start.coerceAtMost(text.length)
+        val e = fieldValue.selection.end.coerceAtMost(text.length)
+        val result = transposeModel.apply(text, s, e) ?: return
+        if (result.text == text) return
+        vm.updateContent(tab.path, result.text)
+        fieldValue = TextFieldValue(
+            result.text,
+            TextRange(result.caret.coerceAtMost(result.text.length))
+        )
+    }
+    LaunchedEffect(transposeRequest) {
+        if (transposeRequest > 0) applyTranspose()
+    }
+
     // F3 / Ctrl+F 跳转后滚动到当前匹配所在行：用 CursorLayoutModel 求匹配起点的行号，
     // 换算为像素后平滑滚动；findTick 变化才触发，输入过程（findIndex=0）也会定位首个匹配。
     LaunchedEffect(findTick, findIndex) {
@@ -1468,6 +1500,11 @@ private fun CodeEditor(
                             // 与工具栏「⤵ 合并行」共用 applyJoinLines，光标落在连接点便于连续合并。
                             e.isCtrlPressed && e.key == Key.J -> {
                                 applyJoinLines(); true
+                            }
+                            // 字符转置（v0.3.51）：Ctrl+T 交换光标两侧相邻字符 / 反转选区字符顺序。
+                            // Key.T 在本文件零其它占用，带 !isAltPressed 守卫避免与其它组合键冲突。
+                            e.isCtrlPressed && !e.isAltPressed && e.key == Key.T -> {
+                                applyTranspose(); true
                             }
                             // 插入新行（v0.3.49）：Ctrl+Enter 在下方插入、Ctrl+Shift+Enter 在上方插入；
                             // 裸 Enter 仍走 AutoIndentModel，Alt 变体交由系统，零冲突。

@@ -11,6 +11,16 @@
 - **插件产物**：hello / c-cpp / java / python 四个官方 `.suicj`，`bash scripts/verify-plugin.sh` 全通过；`.suicj` 仍是唯一插件格式，导入 fail-closed 校验与清单 SHA256 自洽口径不变。
 - **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
 
+## v0.3.51 — 字符转置（Transpose Characters）：core:editor 字符换位内核 + 工具栏/Ctrl+T 接线
+
+> 响应 2026-12-02 23:59 巡检日报（留言 `msg_6c39fb7231d54f109678ff184165272c`）P1。进入时在线核对 `main` HEAD `873661006d98`（v0.4.0 里程碑文档口径 + 编辑器能力清单拆分），v0.4.0 tag/release 已存在、`docs/EDITOR_CAPABILITIES.md` 在线 200、P1「字符转置」目标 `TransposeModel.kt` 在线 404 未落地，按幂等落地本建议，递增小版本至 **v0.3.51**，保持三条不变量（无 host root / 官方源 / 仅 arm64）。同日报 P0（发布 v0.4.0）与 P2（§7 拆分）已由上一轮落地并在线确认，本轮不重复；P3（阶段 4/5/6 todo 无 assignee）项目成员仅所有者一人不适用；P4（真实 arm64 `libproot.so` 随包）沙箱无 NDK/SDK/真机，维持阻塞。功能迭代按惯例不建 tag/release，里程碑仍为 v0.4.0。
+
+- **新增 `core/editor/src/main/java/com/suicoco/core/editor/TransposeModel.kt`（纯 Kotlin 标准库，可独立编译单测）**：VSCode「Transpose Characters」（Ctrl+T）同款——折叠光标交换光标两侧相邻字符、光标落在被交换两字符之后（连续转置可把字符逐格右移），光标在行首/文首交换右侧两字符、行末/文末交换左侧两字符；有选区则按 Unicode code point 反转选区内字符顺序，选区边界对齐代理对。偏移按 UTF-16 code unit 计（与 Compose TextRange / BasicTextField selection 一致），「字符」按 code point 处理，中文/emoji 代理对不被拆开；换行符 CRLF / LF / 孤立 CR 视为不可分割的行边界、不跨越交换，越界夹紧 `[0,text.length]`、反向选区规范化、空文本/单字符/超 200 万字符失败安全幂等（返回 null，调用方不改文本）；只产出 `Result(text,start,end,caret)`，零 Android/Compose/三方依赖，core 不依赖 feature 的约束不变。独立编译运行 **45 项断言全通过**（两侧交换、文首/文末、连续往返、emoji 代理对两侧/中间偏移、中文 BMP、选区反转与往返、选区边界对齐代理对、CRLF/LF/孤立 CR 不跨行、越界夹紧、确定性等）。
+- **接线 `app/.../ui/editor/EditorArea.kt`**：顶层 `remember { TransposeModel() }` + `transposeRequest` 请求通道；工具栏「⇄ 转置」按钮（平板无物理键盘亦可点按）与 `onKeyEvent` 的 **Ctrl+T**（`Key.T` + `!isAltPressed` 守卫，本文件 `Key.T` 此前零占用、键位零冲突）共用 `applyTranspose()`——取当前选区调内核，结果经 `MainViewModel.updateContent` 回写、撤销树整步回退，失败安全时 `result == null` 不改文本；`CodeEditor` 签名与调用新增 `transposeModel` / `transposeRequest` 两参数，词法排除注释/字符串后括号平衡（花 520/520、圆 1368/1368、方 2/2），签名与调用 69 参数逐项一致。
+- **文档同步**：`docs/ARCHITECTURE.md` §7 摘要行版本跨度更新至 v0.3.51 并补「字符转置」；`docs/EDITOR_CAPABILITIES.md` 版本跨度/v0.3.51 分类索引与「行与文本操作」条目同步，标注为纯文本字符级换位（非 LSP 语义重构），与 `CaseModel` / `LineOperationsModel` / `WordMovementModel` 职责正交。
+- **验证**：`TransposeModel` 经 Kotlin 2.2.20 编译器真实编译并运行 **45 项断言全通过**；`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过（插件未改动，口径不变）。本地无 JDK21/Android SDK，Gradle 仍 `SDK location not found`（与历轮一致），编译结果以在线 CI 为准。
+- **未闭环**：真实 arm64 proot 二进制随包（SHA256 + RUNPATH，需 NDK 交叉编译 + arm64 真机）、真机端到端验收、BasicTextField 原生多段选区与视图级行折叠、LSP 与 DAP、阶段4/5/6 todo 无 assignee（非仓库文件）。本轮无新阶段版本，按惯例不建 tag/release。
+
 ## v0.3.50 — 光标位置历史导航（Navigate Back / Forward）：core:editor 双栈锚点内核 + 工具栏/Ctrl+- 接线
 
 > 响应 2026-12-02 12:00 巡检日报（留言 `msg_658f1104b2a94da8b20cd1c80d548655`）P1。进入时在线核对 `main` 顶部 RELEASE 为 v0.3.49（上一轮插入新行已推送，HEAD 推进至 `6ac0e362b8f6`），`CursorHistoryModel.kt` 在线 404 未落地，按幂等落地本建议，递增小版本至 **v0.3.50**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。

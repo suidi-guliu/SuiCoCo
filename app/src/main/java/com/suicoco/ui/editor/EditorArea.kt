@@ -51,6 +51,7 @@ import com.suicoco.core.editor.BlockCommentModel
 import com.suicoco.core.editor.BracketMatchModel
 import com.suicoco.core.editor.CaseModel
 import com.suicoco.core.editor.CommentModel
+import com.suicoco.core.editor.CursorHistoryModel
 import com.suicoco.core.editor.CursorLayoutModel
 import com.suicoco.core.editor.ExpandSelectionModel
 import com.suicoco.core.editor.ExpandLineSelectionModel

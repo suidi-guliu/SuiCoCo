@@ -1,6 +1,15 @@
 # suicoco 版本记录
 
-> **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 v0.3.4，附 5 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
+> **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 **v0.4.0**，附 4 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
+
+## v0.4.0 — 里程碑：v0.3.5～v0.3.50 功能迭代收束（对外发布版）
+
+> 自 v0.3.4（2026-11-20）以来累计 46 次功能迭代（v0.3.5～v0.3.50），本版以源码终态 `3707323aacfc` 为里程碑基线，在 CI 双 job 全绿后建立 Git tag / GitHub Release，附 APK 与 4 个官方 `.suicj` 产物，供用户直接下载安装。保持三条不变量：**无 host root / apt 官方源 / 仅 arm64-v8a**。按 README「版本标记口径」，里程碑之外的功能迭代仍只记入本文件、不逐个建标。
+
+- **基线源码与 CI**：源码终态 `3707323aacfc`（v0.3.50 光标位置历史导航）；`Build suicoco` run `46861650485`（completed / **success**，attempt 1 漏加 import、attempt 2 遇 Maven Central 429，rerun 后全绿）、`build-plugins` run `46861650592`（**success**）。产物 `suicoco-debug-apk` 压缩产物 **16,727,894 字节**（解压后 APK **61,412,666 字节**，SHA256 `759063edef2da54f80612b6f8ec035d85389a961f0683bbdd6d59e0e47a5d851`）、`suicj-plugins` **8,062 字节**。
+- **能力跨度**：撤销树、minimap（点击跳转 / 拖拽连续滑动）、多光标（批量编辑 / 逐个选择上/下一个匹配 / 全选匹配）、逐光标 caret 定位与多段选区高亮、文件内查找 / 替换 / 正则 / 选区内查找、括号匹配、代码折叠、符号大纲、自动缩进、转到行、行操作、大小写转换、缩进指南线、按词移动 / 删除、自动配对括号引号、多行缩进 / 块注释、缩进转换 / 行排序、行尾符切换、空白清理、智能扩选 / 缩选 / 行选、合并行、插入新行、光标位置历史导航。完整分类清单、版本对应与各内核边界见 [docs/EDITOR_CAPABILITIES.md](docs/EDITOR_CAPABILITIES.md)。
+- **插件产物**：hello / c-cpp / java / python 四个官方 `.suicj`，`bash scripts/verify-plugin.sh` 全通过；`.suicj` 仍是唯一插件格式，导入 fail-closed 校验与清单 SHA256 自洽口径不变。
+- **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
 
 ## v0.3.50 — 光标位置历史导航（Navigate Back / Forward）：core:editor 双栈锚点内核 + 工具栏/Ctrl+- 接线
 

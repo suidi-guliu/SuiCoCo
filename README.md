@@ -9,7 +9,7 @@ suicoco 是一款原生安卓应用（Kotlin + Jetpack Compose），提供 VSCod
 
 ## 版本标记口径
 
-- **里程碑版本**（如 **v0.3.4**）：对外发布的 Git tag / GitHub Release，附 APK + 5 个 `.suicj` 产物。
+- **里程碑版本**（如 **v0.4.0**）：对外发布的 Git tag / GitHub Release，附 APK + 5 个 `.suicj` 产物。
 - **功能迭代序号**（如 v0.3.40）：`RELEASE.md` 记录的纯源码 / 文档小版本，随 `main` 提交推进，不逐个建 tag。
 - 两者**不是语义版本（SemVer）大小比较**：v0.3.40 表示第 40 次功能迭代，晚于里程碑 v0.3.4 发布，数值递增不代表里程碑回退或版本倒退。
 
@@ -68,7 +68,7 @@ bash scripts/verify-plugin.sh
 
 ## 版本标记
 
-仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 `v0.3.4`，附 APK 与 5 个 `.suicj` 产物）；功能迭代 `v0.2.5`～`v0.3.x` 的纯源码/文档小版本只记入 [RELEASE.md](RELEASE.md)、随 `main` 提交推进，**不逐个建标**。这是既有惯例的书面确认（见 RELEASE.md 顶部「版本标记惯例」），非遗漏；需要按版本追溯时，以 `RELEASE.md` 中的版本条目与对应提交为准。如需改为逐版建标，再单独立项。
+仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 `v0.4.0`，附 APK 与 4 个 `.suicj` 产物）；功能迭代 `v0.2.5`～`v0.3.x` 的纯源码/文档小版本只记入 [RELEASE.md](RELEASE.md)、随 `main` 提交推进，**不逐个建标**。这是既有惯例的书面确认（见 RELEASE.md 顶部「版本标记惯例」），非遗漏；需要按版本追溯时，以 `RELEASE.md` 中的版本条目与对应提交为准。如需改为逐版建标，再单独立项。
 
 ## 文档
 
@@ -76,6 +76,7 @@ bash scripts/verify-plugin.sh
 - [插件开发规范](docs/PLUGIN_SPEC.md)
 - [安装向导设计](docs/INSTALLER_DESIGN.md)
 - [版本记录](RELEASE.md)
+- [编辑器能力清单（v0.3.x 内核分类）](docs/EDITOR_CAPABILITIES.md)
 
 ## GitHub
 

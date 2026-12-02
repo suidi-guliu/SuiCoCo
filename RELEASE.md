@@ -2,6 +2,16 @@
 
 > **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 v0.3.4，附 5 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
 
+## v0.3.50 — 光标位置历史导航（Navigate Back / Forward）：core:editor 双栈锚点内核 + 工具栏/Ctrl+- 接线
+
+> 响应 2026-12-02 12:00 巡检日报（留言 `msg_658f1104b2a94da8b20cd1c80d548655`）P1。进入时在线核对 `main` 顶部 RELEASE 为 v0.3.49（上一轮插入新行已推送，HEAD 推进至 `6ac0e362b8f6`），`CursorHistoryModel.kt` 在线 404 未落地，按幂等落地本建议，递增小版本至 **v0.3.50**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。
+
+- **新增 `core/editor/src/main/java/com/suicoco/core/editor/CursorHistoryModel.kt`（纯 Kotlin 标准库，可独立编译单测）**：VSCode「Navigate Back / Forward」同款——维护过去/未来双栈 UTF-16 光标锚点；`record(from,to,len)` 在跳转发生时把离开位置压入过去栈并清空未来栈（产生新分支后不可再前进），`back`/`forward` 严格对称地弹出目标并把当前位置压回对侧栈；连续相同锚点去重（连按查找不产生重复位置）、越界偏移夹紧到 `[0,textLength]`、容量上限 100（硬上限 1000、非法配置回退默认）、空栈回退/前进返回 null 失败安全幂等；`Result.changed` 告知 UI 是否真的移动。只存偏移、不改文本、不碰撤销树，零 Android/Compose/三方依赖，core 不依赖 feature 的约束不变。独立编译运行 **68 项断言全通过**（初始态、原地跳转不记录、基础闭环、A→B→C 多级前进回退、新分支清空未来栈、连续锚点去重、越界夹紧、负长度失败安全、容量裁剪、非法容量回退、clear、Result.changed、交替跳转确定性、200 万偏移代理对安全、默认容量累加）。
+- **接线 `app/.../ui/editor/EditorArea.kt`**：顶层 `remember { CursorHistoryModel() }` + `historyTargetOffset` / `historyTick` / `historyNotice`；`recordCursorJump` 以顶层同步的当前光标为离开位置，在**查找前后跳转（F3/Shift+F3/查找栏按钮）、符号大纲跳转、转到行（Ctrl+G）、括号配对跳转（Ctrl+Shift+\）** 四处记录锚点（括号跳转在编辑器内部用真实 `caretOffset`）；`navigateHistory` 调内核 back/forward，目标偏移经 `historyTargetOffset`/`historyTick` 传入 CodeEditor，复用查找/大纲/转到行同款「偏移→行→像素→animateScrollTo」滚动锚点并把光标移到目标，空栈时在面包屑给出「无回退/前进历史」提示；`onKeyEvent` 新增 **Ctrl+-（回退）/ Ctrl+Shift+-（前进）**（`Key.Minus` + `!isAltPressed` 守卫，与既有键位零冲突），工具栏新增「⟲ 后退 / ⟳ 前进」按钮（平板无键盘亦可点按）；`LaunchedEffect(activePath)` 切换文件时清空历史避免跨文件偏移污染；`CodeEditor` 签名与调用新增 4 参数，词法排除注释/字符串后括号平衡（花 513/513、圆 1350/1350、方 2/2），签名与调用 67 参数逐项一致。
+- **文档同步**：`docs/ARCHITECTURE.md` §7 追加 v0.3.50 条目，标注为纯光标锚点导航（非 BasicTextField 原生导航栈、非 LSP 语义跳转），与 `FindModel` / `SymbolOutlineModel` / `GoToLineModel` / `BracketMatchModel` 四种既有跳转对接、职责正交。
+- **验证**：`CursorHistoryModel` 经 Kotlin 2.2.20 编译器真实编译并运行 **68 项断言全通过**；`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过；本地无 JDK21/Android SDK，Gradle 仍 `SDK location not found`（与历轮一致），以在线 CI 为准。**CI 结果：待推送后回填（本条先记录源码与验证，CI 双 job 结果与 APK 字节数在 docs-only 回填提交中补齐）。**
+- **未闭环**：真实 arm64 proot 二进制随包（SHA256 + RUNPATH，需 NDK 交叉编译 + arm64 真机）、真机端到端验收、BasicTextField 原生多段选区与视图级行折叠、LSP 与 DAP、阶段4/5/6 todo 无 assignee（非仓库文件）。本轮无新阶段版本，按惯例不建 tag/release。
+
 ## v0.3.49 — 插入新行（Insert Line Above / Below）：core:editor 行级增删内核 + 工具栏/Ctrl+Enter 接线
 
 > 响应 2026-12-02 05:59 巡检日报（留言 `msg_bad57ed18e98452bbef9fb138a6bb162`）。进入时在线核对 `main` HEAD `903972821761`（RELEASE 顶部 v0.3.48，源码终态 `62d0ff567ade`，双 job CI success、APK 16,714,971 B、插件 8,062 B）：该日报 P1「扩展行选区」已由上一轮以 v0.3.48 完整落地并在线确认，按幂等跳过不重复；P2（CI 依赖解析限流韧性）历轮双 job 已绿、引入重试/镜像有供应链风险，维持现状；P3（真实 arm64 `libproot.so` 随包需 NDK 交叉编译 + 真机）沙箱无 SDK/NDK/真机，维持阻塞；P4（阶段4/5/6 todo 无 assignee）属非仓库文件，维持现状。本轮从「编辑器增强余项」中挑 VSCode 高频基础能力「插入新行」落地，递增小版本至 **v0.3.49**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。

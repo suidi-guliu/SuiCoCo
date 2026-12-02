@@ -260,6 +260,38 @@ fun EditorArea(vm: MainViewModel) {
     var insertLineRequest by remember { mutableStateOf(0) }
     var insertLineKind by remember { mutableStateOf(InsertLineModel.BELOW) }
     fun requestInsertLine(kind: Int) { insertLineKind = kind; insertLineRequest++ }
+    // 光标位置历史导航（v0.3.50）：纯 Kotlin CursorHistoryModel 记录查找/大纲/转到行/括号跳转的
+    // 光标锚点栈，Ctrl+- / Ctrl+Shift+- 回退/前进。目标偏移经 historyTargetOffset + historyTick
+    // 传给 CodeEditor，复用 goto 同款「偏移→行→像素→animateScrollTo」滚动锚点定位；
+    // 只改光标与滚动，不碰文本、不动撤销树、不改既有跳转语义。
+    val cursorHistoryModel = remember { CursorHistoryModel() }
+    var historyTargetOffset by remember { mutableStateOf(-1) }
+    var historyTick by remember { mutableStateOf(0) }
+    var historyNotice by remember { mutableStateOf("") }
+    // 记录一次新跳转的离开位置：from 取顶层同步的当前光标（activeSelection.second），
+    // 与 CodeEditor 内 caretOffset 同口径；原地跳转内核自动忽略。
+    fun recordCursorJump(to: Int) {
+        cursorHistoryModel.record(activeSelection.second, to, activeContent.length)
+    }
+    // 回退/前进：以当前光标为基准从内核取目标偏移；空栈时仅给出提示、不改光标。
+    fun navigateHistory(forward: Boolean) {
+        val current = activeSelection.second
+        val result = if (forward)
+            cursorHistoryModel.forward(current, activeContent.length)
+        else cursorHistoryModel.back(current, activeContent.length)
+        if (result == null) {
+            historyNotice = if (forward) "无前进历史" else "无回退历史"
+        } else {
+            historyTargetOffset = result.offset
+            historyTick++
+            historyNotice = ""
+        }
+    }
+    // 切换文件时清空历史：偏移是相对具体文档的，跨文件的旧锚点无意义，避免误跳。
+    LaunchedEffect(activePath) {
+        cursorHistoryModel.clear()
+        historyNotice = ""
+    }
     // 合并行（v0.3.44）：纯 Kotlin JoinLinesModel 把当前行与下一行、或选区覆盖的多行拼为一行，
     // 去行尾空白+单空格连接、跳过空白行，结果经 vm.updateContent 回写、撤销树整步回退；
     // 工具栏按钮与 Ctrl+J 共用同一 request 通道，光标落在连接点便于连续合并。
@@ -308,6 +340,8 @@ fun EditorArea(vm: MainViewModel) {
             gotoNotice = "输入无效，请用 行 或 行:列（如 42、42:8）"
             return
         }
+        // 光标历史（v0.3.50）：记录离开位置，目标为内核夹紧后的跳转偏移。
+        recordCursorJump(result.offset)
         gotoOffset = result.offset
         gotoNotice = if (result.clamped)
             "已夹紧到第 ${result.line + 1} 行第 ${result.column + 1} 列"
@@ -315,6 +349,16 @@ fun EditorArea(vm: MainViewModel) {
         gotoTick++
     }
     fun jumpToSymbol(line: Int) {
+        // 光标历史（v0.3.50）：记录离开位置，目标偏移按行首计算（与 CodeEditor 大纲跳转同口径）。
+        val text = activeContent
+        var targetOff = 0
+        var n = 0
+        val safeLine = line.coerceAtMost(if (text.isEmpty()) 0 else text.count { it == '\n' })
+        while (n < safeLine && targetOff < text.length) {
+            if (text[targetOff] == '\n') n++
+            targetOff++
+        }
+        recordCursorJump(targetOff.coerceAtMost(text.length))
         outlineJumpLine = line
         outlineJumpTick++
     }
@@ -341,11 +385,15 @@ fun EditorArea(vm: MainViewModel) {
     fun findNext() {
         if (findMatches.isEmpty()) return
         findIndex = findModel.nextIndex(findMatches, findIndex)
+        // 光标历史（v0.3.50）：记录离开位置，目标为当前匹配的起点偏移。
+        findModel.matchAt(findMatches, findIndex)?.let { recordCursorJump(it.start) }
         findTick++
     }
     fun findPrev() {
         if (findMatches.isEmpty()) return
         findIndex = findModel.previousIndex(findMatches, findIndex)
+        // 光标历史（v0.3.50）：记录离开位置，目标为当前匹配的起点偏移。
+        findModel.matchAt(findMatches, findIndex)?.let { recordCursorJump(it.start) }
         findTick++
     }
     fun replaceCurrent() {
@@ -502,6 +550,11 @@ fun EditorArea(vm: MainViewModel) {
             ToolbarButton("↶ 撤销", undoState.first) { vm.undo() }
             Spacer(Modifier.width(12.dp))
             ToolbarButton("↷ 重做", undoState.second) { vm.redo() }
+            Spacer(Modifier.width(12.dp))
+            // 光标位置历史导航（v0.3.50）：平板无物理键盘时点按回退/前进光标位置，
+            // 与 Ctrl+- / Ctrl+Shift+- 共用 navigateHistory；只改光标与滚动，不碰文本与撤销树。
+            ToolbarButton("⟲ 后退", activePath != null) { navigateHistory(false) }
+            ToolbarButton("⟳ 前进", activePath != null) { navigateHistory(true) }
             Spacer(Modifier.width(16.dp))
             ToolbarButton("// 注释", activePath != null) { commentRequest++ }
             ToolbarButton("/* 块注释", activePath != null) { blockCommentRequest++ }
@@ -656,6 +709,10 @@ fun EditorArea(vm: MainViewModel) {
                 Text("  >  ", color = VscodeTheme.FgDim, fontSize = 12.sp)
                 Text(tab.name, color = VscodeTheme.FgMuted, fontSize = 12.sp)
             }
+            if (historyNotice.isNotEmpty()) {
+                Spacer(Modifier.width(12.dp))
+                Text(historyNotice, color = VscodeTheme.FgMuted, fontSize = 11.sp)
+            }
         }
         // 编辑器主体
         Box(modifier = Modifier.fillMaxSize().weight(1f)) {
@@ -724,7 +781,11 @@ fun EditorArea(vm: MainViewModel) {
                     lineEndingModel = lineEndingModel,
                     whitespaceCleanupModel = whitespaceCleanupModel,
                     textToolRequest = textToolRequest,
-                    textToolKind = textToolKind
+                    textToolKind = textToolKind,
+                    cursorHistoryModel = cursorHistoryModel,
+                    historyTargetOffset = historyTargetOffset,
+                    historyTick = historyTick,
+                    onNavigateHistory = { forward -> navigateHistory(forward) }
                 )
                 CompletionPopup(vm)
                 // 代码大纲面板（v0.3.23）：右侧固定宽度列，列出当前文件声明符号；
@@ -833,7 +894,11 @@ private fun CodeEditor(
     lineEndingModel: LineEndingModel,
     whitespaceCleanupModel: WhitespaceCleanupModel,
     textToolRequest: Int,
-    textToolKind: Int
+    textToolKind: Int,
+    cursorHistoryModel: CursorHistoryModel,
+    historyTargetOffset: Int,
+    historyTick: Int,
+    onNavigateHistory: (Boolean) -> Unit
 ) {
     // 滚动状态提升到 CodeEditor：BasicTextField 走系统自带滚动，外层 Box 的 verticalScroll
     // 仅作为「按行跳转」的可控代理（把滚动锚点换算为像素后 animateScrollTo）。
@@ -927,7 +992,11 @@ private fun CodeEditor(
     }
     fun jumpToMatchingBracket() {
         val target = bracketModel.jumpToMatch(tab.content, caretOffset)
-        if (target != caretOffset) fieldValue = fieldValue.copy(selection = TextRange(target))
+        if (target != caretOffset) {
+            // 光标历史（v0.3.50）：括号跳转在编辑器内部发生，用真实 caretOffset 记录离开位置。
+            cursorHistoryModel.record(caretOffset, target, tab.content.length)
+            fieldValue = fieldValue.copy(selection = TextRange(target))
+        }
     }
 
     // 缩进指南线（v0.3.30）：纯 Kotlin IndentGuideModel 算出的连续竖线段，坐标口径与 caret /
@@ -1259,6 +1328,19 @@ private fun CodeEditor(
         }
     }
 
+    // 光标历史导航（v0.3.50）：回退/前进的目标偏移由顶层内核给出，复用与查找/大纲/转到行
+    // 完全相同的「偏移→行→像素→animateScrollTo」滚动锚点；光标经 TextFieldValue.selection 移动，
+    // 不改动文本内容，撤销树、补全、minimap 与全部高亮均不受影响。
+    LaunchedEffect(historyTick) {
+        if (historyTick > 0 && historyTargetOffset >= 0 && lineHeightPx > 0f) {
+            val text = tab.content
+            val off = historyTargetOffset.coerceAtMost(text.length)
+            val line = caretLayout.lineColumnOf(text, off).line
+            scrollState.animateScrollTo((line * lineHeightPx).toInt().coerceAtLeast(0))
+            fieldValue = fieldValue.copy(selection = TextRange(off))
+        }
+    }
+
     Row(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier.fillMaxSize().weight(1f)
@@ -1295,6 +1377,12 @@ private fun CodeEditor(
                             e.isCtrlPressed && e.key == Key.F -> { onOpenFind(); true }
                             e.isCtrlPressed && e.key == Key.H -> { onOpenReplace(); true }
                             e.isCtrlPressed && e.key == Key.G -> { onOpenGoToLine(); true }
+                            // 光标位置历史导航（v0.3.50）：Ctrl+Shift+- 前进、Ctrl+- 回退。
+                            // Key.Minus 为减号键，带 !isAltPressed 守卫，与既有键位零冲突。
+                            e.isCtrlPressed && e.isShiftPressed && !e.isAltPressed &&
+                                e.key == Key.Minus -> { onNavigateHistory(true); true }
+                            e.isCtrlPressed && !e.isShiftPressed && !e.isAltPressed &&
+                                e.key == Key.Minus -> { onNavigateHistory(false); true }
                             e.isCtrlPressed && e.key == Key.Slash -> { toggleComment(); true }
                             // 块注释切换（v0.3.35）：Ctrl+Shift+A 包裹/解除选区或当前行块注释。
                             e.isCtrlPressed && e.isShiftPressed && e.key == Key.A -> {

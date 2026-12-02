@@ -2,6 +2,16 @@
 
 > **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 v0.3.4，附 5 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
 
+## v0.3.49 — 插入新行（Insert Line Above / Below）：core:editor 行级增删内核 + 工具栏/Ctrl+Enter 接线
+
+> 响应 2026-12-02 05:59 巡检日报（留言 `msg_bad57ed18e98452bbef9fb138a6bb162`）。进入时在线核对 `main` HEAD `903972821761`（RELEASE 顶部 v0.3.48，源码终态 `62d0ff567ade`，双 job CI success、APK 16,714,971 B、插件 8,062 B）：该日报 P1「扩展行选区」已由上一轮以 v0.3.48 完整落地并在线确认，按幂等跳过不重复；P2（CI 依赖解析限流韧性）历轮双 job 已绿、引入重试/镜像有供应链风险，维持现状；P3（真实 arm64 `libproot.so` 随包需 NDK 交叉编译 + 真机）沙箱无 SDK/NDK/真机，维持阻塞；P4（阶段4/5/6 todo 无 assignee）属非仓库文件，维持现状。本轮从「编辑器增强余项」中挑 VSCode 高频基础能力「插入新行」落地，递增小版本至 **v0.3.49**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。
+
+- **新增 `core/editor/src/main/java/com/suicoco/core/editor/InsertLineModel.kt`（纯 Kotlin 标准库，可独立编译单测）**：VSCode「Insert Line Above / Below」（Ctrl+Shift+Enter / Ctrl+Enter）同款——折叠光标时在所在行上方/下方插入空行；有选区时「上插」锚定选区首行、「下插」锚定选区末行（与 VSCode `insertLineBefore` 用 `range.startLineNumber`、`insertLineAfter` 用 `range.endLineNumber` 一致）。新行继承锚点行的前导空格/tab 缩进，光标落在缩进之后便于直接输入；换行符沿用锚点行原有口径（CRLF / LF / 孤立 CR 混排安全），文末无换行时补同款换行，反向选区规范化、越界夹紧到 `[0,text.length]`、UTF-16 code unit 偏移（中文/emoji 代理对安全）、文本 200 万字符与行数 20 万容量上限，空输入/非法模式失败安全幂等；只产出 `Result(text, caret)`，零 Android/Compose/三方依赖，core 不依赖 feature 的约束不变。独立编译运行 **44 项断言全通过**（空文档、单行、缩进继承、CRLF/LF/CR 与混排、选区首末行锚点、反向选区、换行前光标、末尾换行、emoji 代理对、辅助 API、失败安全、确定性与可重复等）。
+- **接线 `app/.../ui/editor/EditorArea.kt`**：顶层 `remember { InsertLineModel() }` + `insertLineRequest` / `insertLineKind` 请求通道；工具栏「⏎ 上插行 / ⏎ 下插行」按钮（平板无物理键盘亦可点按），`onKeyEvent` 新增 **Ctrl+Enter（下方）/ Ctrl+Shift+Enter（上方）**（带 `!e.isAltPressed` 守卫；裸 Enter 仍走 `AutoIndentModel`，Ctrl+J 合并行等既有键位不变），二者共用 `applyInsertLine()`——结果经 `MainViewModel.updateContent` 回写、撤销树整步回退，新选区折叠于缩进之后；`CodeEditor` 签名与调用新增 `insertLineModel` / `insertLineRequest` / `insertLineKind` 三参数，参数顺序一致，词法排除注释/字符串后括号平衡（花 491/491、圆 1298/1298、方 1/1），Ctrl+Enter 分支全文件仅本轮新增一处。
+- **文档同步**：`docs/ARCHITECTURE.md` §7 追加 v0.3.49 条目，标注为纯文本行级增删（非 LSP 格式化、不重排缩进风格），与 `LineOperationsModel` / `JoinLinesModel` 职责正交。
+- **验证**：`InsertLineModel` 经 Kotlin 2.2.20 编译器真实编译并运行 **44 项断言全通过**（单测初稿捕获并修正 1 处真实内核缺陷：行首偏移按字符而非按行记录，修复后复测全绿；另修正 3 条测试预期以对齐 VSCode 选区首末行锚点口径）。`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过。本地无 JDK21/Android SDK，Gradle 仍 `SDK location not found`（与历轮一致），以在线 CI 为准。**CI 结果（本版自身 run）**：待源码推送后回填。
+- **未闭环**：真实 arm64 proot 二进制随包（SHA256 + RUNPATH，需 NDK 交叉编译 + arm64 真机）、真机端到端验收、BasicTextField 原生多段选区与视图级行折叠、LSP 与 DAP、阶段4/5/6 todo 无 assignee（非仓库文件）。本轮无新阶段版本，按惯例不建 tag/release。
+
 ## v0.3.48 — 扩展行选区（Expand Line Selection）：core:editor 纯行级扩展内核 + 工具栏/Ctrl+L 接线
 
 > 响应 2026-12-02 00:07 巡检日报（00:07 留言 `msg_69457cd0fac7407ea2d1c9425511e1fc`）P1「扩展行选区 Expand Line Selection（Ctrl+L，v0.3.48 候选）」。进入时在线核对 `main` HEAD `75a7a653`（RELEASE 顶部 v0.3.47，源码终态 `48aea6c8`，双 job CI success、APK 16,713,346 B、插件 8,063 B）：该日报尚无回复，其 P1 建议的 `ExpandLineSelectionModel` 未实现（在线 editor 目录无该文件），按幂等落地；P2（CI 限流韧性可幂等跳过，当前双 job 已绿）维持现状，P3（真实 arm64 `libproot.so` 随包需 NDK 交叉编译 + 真机）沙箱无 SDK/NDK/真机维持阻塞，P4（阶段4/5/6 todo 无 assignee）属非仓库文件维持现状。本轮递增小版本至 **v0.3.48**，保持三条不变量（无 host root / 官方源 / 仅 arm64），非里程碑按惯例不建 tag/release。

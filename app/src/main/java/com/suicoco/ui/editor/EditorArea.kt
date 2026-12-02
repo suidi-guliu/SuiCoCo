@@ -60,6 +60,7 @@ import com.suicoco.core.editor.FindModel
 import com.suicoco.core.editor.FoldingModel
 import com.suicoco.core.editor.GoToLineModel
 import com.suicoco.core.editor.IndentGuideModel
+import com.suicoco.core.editor.InsertLineModel
 import com.suicoco.core.editor.IndentSelectionModel
 import com.suicoco.core.editor.IndentationConvertModel
 import com.suicoco.core.editor.JoinLinesModel
@@ -252,6 +253,13 @@ fun EditorArea(vm: MainViewModel) {
     val expandLineModel = remember { ExpandLineSelectionModel() }
     var expandLineRequest by remember { mutableStateOf(0) }
     fun requestExpandLine() { expandLineRequest++ }
+    // 插入新行（v0.3.49）：纯 Kotlin InsertLineModel 在选区首行上方 / 末行下方插入继承缩进的空行，
+    // VSCode Ctrl+Enter / Ctrl+Shift+Enter 同款；结果经 vm.updateContent 回写、撤销树整步回退。
+    // 工具栏按钮与快捷键共用同一 request 通道，平板无物理键盘亦可点按。
+    val insertLineModel = remember { InsertLineModel() }
+    var insertLineRequest by remember { mutableStateOf(0) }
+    var insertLineKind by remember { mutableStateOf(InsertLineModel.BELOW) }
+    fun requestInsertLine(kind: Int) { insertLineKind = kind; insertLineRequest++ }
     // 合并行（v0.3.44）：纯 Kotlin JoinLinesModel 把当前行与下一行、或选区覆盖的多行拼为一行，
     // 去行尾空白+单空格连接、跳过空白行，结果经 vm.updateContent 回写、撤销树整步回退；
     // 工具栏按钮与 Ctrl+J 共用同一 request 通道，光标落在连接点便于连续合并。
@@ -536,6 +544,9 @@ fun EditorArea(vm: MainViewModel) {
             ToolbarButton("⇥ 行选", activePath != null) { requestExpandLine() }
             // 合并行（v0.3.44）：平板无键盘时点按合并当前行与下一行（有选区则合并选区多行），与 Ctrl+J 同效。
             ToolbarButton("⤵ 合并行", activePath != null) { requestJoinLines() }
+            // 插入新行（v0.3.49）：平板无键盘时点按在上方/下方插入空行，与 Ctrl+Shift+Enter / Ctrl+Enter 同效。
+            ToolbarButton("⏎ 上插行", activePath != null) { requestInsertLine(InsertLineModel.ABOVE) }
+            ToolbarButton("⏎ 下插行", activePath != null) { requestInsertLine(InsertLineModel.BELOW) }
             Spacer(Modifier.width(12.dp))
             ToolbarButton(
                 text = if (caseOpen) "Aa 大小写 ON" else "Aa 大小写",
@@ -699,6 +710,9 @@ fun EditorArea(vm: MainViewModel) {
                     expandLineRequest = expandLineRequest,
                     joinLinesModel = joinLinesModel,
                     joinLinesRequest = joinLinesRequest,
+                    insertLineModel = insertLineModel,
+                    insertLineRequest = insertLineRequest,
+                    insertLineKind = insertLineKind,
                     autoPairModel = autoPairModel,
                     indentSelectionModel = indentSelectionModel,
                     indentSelRequest = indentSelRequest,
@@ -805,6 +819,9 @@ private fun CodeEditor(
     expandLineRequest: Int,
     joinLinesModel: JoinLinesModel,
     joinLinesRequest: Int,
+    insertLineModel: InsertLineModel,
+    insertLineRequest: Int,
+    insertLineKind: Int,
     autoPairModel: AutoPairModel,
     indentSelectionModel: IndentSelectionModel,
     indentSelRequest: Int,
@@ -1172,6 +1189,24 @@ private fun CodeEditor(
         if (joinLinesRequest > 0) applyJoinLines()
     }
 
+    // 插入新行（v0.3.49）：内核把选区首行上方 / 末行下方规划为新空行并继承该行缩进；
+    // 只改文本与新光标，不碰其它选区状态；结果经 vm.updateContent 回写、撤销树整步回退。
+    fun applyInsertLine(mode: Int) {
+        val text = tab.content
+        val s = fieldValue.selection.start.coerceAtMost(text.length)
+        val e = fieldValue.selection.end.coerceAtMost(text.length)
+        val result = insertLineModel.apply(text, s, e, mode) ?: return
+        if (result.text == text) return
+        vm.updateContent(tab.path, result.text)
+        fieldValue = TextFieldValue(
+            result.text,
+            TextRange(result.caret.coerceAtMost(result.text.length))
+        )
+    }
+    LaunchedEffect(insertLineRequest) {
+        if (insertLineRequest > 0) applyInsertLine(insertLineKind)
+    }
+
     // F3 / Ctrl+F 跳转后滚动到当前匹配所在行：用 CursorLayoutModel 求匹配起点的行号，
     // 换算为像素后平滑滚动；findTick 变化才触发，输入过程（findIndex=0）也会定位首个匹配。
     LaunchedEffect(findTick, findIndex) {
@@ -1344,6 +1379,14 @@ private fun CodeEditor(
                             // 与工具栏「⤵ 合并行」共用 applyJoinLines，光标落在连接点便于连续合并。
                             e.isCtrlPressed && e.key == Key.J -> {
                                 applyJoinLines(); true
+                            }
+                            // 插入新行（v0.3.49）：Ctrl+Enter 在下方插入、Ctrl+Shift+Enter 在上方插入；
+                            // 裸 Enter 仍走 AutoIndentModel，Alt 变体交由系统，零冲突。
+                            e.isCtrlPressed && e.key == Key.Enter && !e.isAltPressed -> {
+                                applyInsertLine(
+                                    if (e.isShiftPressed) InsertLineModel.ABOVE else InsertLineModel.BELOW
+                                )
+                                true
                             }
                             // 自动缩进（v0.3.24）：回车延续/增加一级缩进，Tab/Shift+Tab 缩进与反缩进。
                             // 仅在内核确实改变文本时消费按键，其它场景交还 BasicTextField 默认行为。

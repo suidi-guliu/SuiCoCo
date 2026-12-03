@@ -11,6 +11,15 @@
 - **插件产物**：hello / c-cpp / java / python 四个官方 `.suicj`，`bash scripts/verify-plugin.sh` 全通过；`.suicj` 仍是唯一插件格式，导入 fail-closed 校验与清单 SHA256 自洽口径不变。
 - **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
 
+## v0.3.52 — 文档口径校正 + 贡献指南（docs-only）
+
+> 响应 2026-12-03 05:59 巡检日报（留言 `msg_6b3295eff36745f19b164c6b387ebbd2`）P0 / P2。进入时在线核对 `main` HEAD `991d1c43be2a`（v0.3.51 字符转置已由上一轮落地，`TransposeModel.kt` 在线 200 / 7,011 字节，CI 双 job success）：该日报 P1 已闭环，幂等跳过；P0「README 插件数量口径不一致」与 P2 中属于仓库范畴的「新增 `CONTRIBUTING.md`」本轮处理，递增小版本至 **v0.3.52**。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；本版为 docs-only，按惯例不建 tag/release，里程碑仍为 v0.4.0。
+
+- **P0 文档口径校正**：`README.md`「版本标记口径」段落「附 APK + 5 个 `.suicj` 产物」修正为「附 APK + 4 个 `.suicj` 产物」，与同文件「版本标记」段落、本文件 v0.4.0 条目以及 `release/` 实际产物（hello / c-cpp / java / python）一致，消除同一文件内数量自相矛盾。
+- **P2 协作治理落地（仓库范畴）**：新增 `CONTRIBUTING.md`，写明三条不变量、仓库 / 文档权威来源、JDK 21 + Android SDK platform 36 环境与构建命令、多模块依赖规则、纯 Kotlin 内核与 UTF-16 / 换行 / 失败安全口径、`.suicj` 唯一格式与打包校验流程、分支 / 提交信息 / PR 与 CI 要求、长期阻塞项边界；`README.md`「文档」章节加入贡献指南链接，建立公开协作入口。阶段 4/5/6 todo 指派属项目成员管理范畴（成员仅所有者一人），维持现状。
+- **验证**：`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过（插件未改动）；README 数量口径两处均为 4 个，`CONTRIBUTING.md` 链接可达。docs-only 改动命中 `paths-ignore`，不触发完整编译，构建健康以在线 CI 最近双 job success（v0.3.51 源码终态 run `46981697809` / `46981697920`）为准。
+- **未闭环**：真实 arm64 `libproot.so` 随包 + 真机端到端验收（需 NDK 27 交叉编译、SHA256 / RUNPATH，沙箱无 SDK/NDK/真机）；BasicTextField 原生多段选区、视图级行折叠、LSP / DAP；阶段 4/5/6 todo 无 assignee（非仓库文件）。
+
 ## v0.3.51 — 字符转置（Transpose Characters）：core:editor 字符换位内核 + 工具栏/Ctrl+T 接线
 
 > 响应 2026-12-02 23:59 巡检日报（留言 `msg_6c39fb7231d54f109678ff184165272c`）P1。进入时在线核对 `main` HEAD `873661006d98`（v0.4.0 里程碑文档口径 + 编辑器能力清单拆分），v0.4.0 tag/release 已存在、`docs/EDITOR_CAPABILITIES.md` 在线 200、P1「字符转置」目标 `TransposeModel.kt` 在线 404 未落地，按幂等落地本建议，递增小版本至 **v0.3.51**，保持三条不变量（无 host root / 官方源 / 仅 arm64）。同日报 P0（发布 v0.4.0）与 P2（§7 拆分）已由上一轮落地并在线确认，本轮不重复；P3（阶段 4/5/6 todo 无 assignee）项目成员仅所有者一人不适用；P4（真实 arm64 `libproot.so` 随包）沙箱无 NDK/SDK/真机，维持阻塞。功能迭代按惯例不建 tag/release，里程碑仍为 v0.4.0。

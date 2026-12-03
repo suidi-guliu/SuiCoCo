@@ -118,6 +118,8 @@ v0.3.22 起新增**行注释切换（Toggle Line Comment）**（`:core:editor` �
 
 v0.3.26 起新增**行操作（Line Operations）**（`:core:editor` 的 `LineOperationsModel` 纯 Kotlin 内核：把文档拆为行内容与行间换行符，上移/下移整行区间、复制行、删除行，换行符按位置保留支持 CRLF/LF/CR 混排，缩进随行内容整体移动，越界/空输入/超容量失败安全，光标随块移动与增删同步 + 70 项单测；`EditorArea` 的 Alt+↑/↓、Ctrl+D、Ctrl+Shift+K 与工具栏「↑ 行 / ↓ 行 / ⧉ 复制 / ✕ 删行」，选区覆盖的多行整块处理，结果经 `MainViewModel.updateContent` 回写，撤销树整步回退、补全/minimap/查找高亮自动刷新）。
 
+> **防重复核对（2026-12-03，回应 12:00 巡检 P2）**：VSCode「Move Line Up / Down（移动行）」**已由 v0.3.26 的 `LineOperationsModel` 完整实现**（`MOVE_UP` / `MOVE_DOWN`，UTF-16 code unit 偏移、CRLF / LF / 孤立 CR 混排保持、越界夹紧、超长文本失败安全幂等 + 70 项断言）；`EditorArea` 已接 **Alt+↑/↓** 与工具栏「↑ 行 / ↓ 行」，同一内核还覆盖复制行（Ctrl+D）与删除行（Ctrl+Shift+K）。因此**无需再新增 `MoveLineModel`**：若后续巡检或迭代再次提出该建议，请直接核对本条目并跳过，避免重复内核与 Alt+↑/↓ 键位冲突。
+
 ### v0.3.35 多行缩进/反缩进 + 块注释切换
 
 v0.3.35 起新增**多行选区整体缩进/反缩进（Indent Selection）**与**块注释切换（Toggle Block Comment）**（`:core:editor` 的 `IndentSelectionModel` 纯 Kotlin 内核：按行拆分选区并推断 tab/空格风格与宽度，逐行在行首加一个缩进单元或去掉一个 tab/至多 tabWidth 空格，选区结束恰在下一行行首时末行不计、选区偏移按行内相对位移与累计增量同步、空行同样缩进、UTF-16 与 CRLF/LF/CR 同口径、行数/文本容量上限与失败安全幂等 + 单测；`EditorArea` 有选区时 Tab/Shift+Tab 走块缩进、无选区保留 `AutoIndentModel` 单行行为，工具栏「⇥ 缩进 / ⇤ 反缩进」供平板点按，结果经 `MainViewModel.updateContent` 回写、撤销树整步回退；`BlockCommentModel` 纯 Kotlin 内核：按扩展名推断块注释符号对——C/Kotlin/Java/JS/Go/Rust/CSS/SQL → `/* */`、HTML/XML/Vue/Markdown → `<!-- -->`、Python → `""" """`，Shell/YAML 等无块注释语言返回 null 不处理，有选区包裹选区、折叠光标扩到当前行，跳过首尾空白后插入或解除成对符号、保留空白在符号对外，包裹后选区收敛到内层、再切换时向外扩展一层解除，UTF-16 偏移、越界/非法符号/超长失败安全幂等 + 单测；`EditorArea` 工具栏「/* 块注释」按钮与 Ctrl+Shift+A 共用切换函数，行注释与块注释职责正交）。缩进为纯词法行首变换（非 LSP 格式化），块注释为纯文本符号对切换（非 LSP 语义注释、不处理嵌套块注释），折叠/注释/大纲/撤销/补全/查找/替换/括号匹配/自动配对/按词操作/多光标/minimap/指南线既有行为不变。

@@ -11,6 +11,16 @@
 - **插件产物**：hello / c-cpp / java / python 四个官方 `.suicj`，`bash scripts/verify-plugin.sh` 全通过；`.suicj` 仍是唯一插件格式，导入 fail-closed 校验与清单 SHA256 自洽口径不变。
 - **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
 
+## v0.3.54 — docs-only 轻量验收 + 公开 backlog（docs-only）
+
+> 响应 2026-12-03 18:06 巡检日报（留言 `msg_c013f506c0624f5a8105f9df8eaafd4b`）P1 / P2。进入时在线核对 `main` HEAD `489c67926dc0`（v0.3.53 已上线），该日报 P0「移动行 Move Line Up/Down」经复核属重复：`LineOperationsModel`（v0.3.26）已实现 `MOVE_UP` / `MOVE_DOWN`，`EditorArea.kt` 已接 Alt+↑/↓，且 v0.3.53 已在能力清单固化防重复口径，幂等跳过；P3（todo 责任人）属项目成员管理范畴，成员仅所有者一人，维持现状。本轮落地 P1（docs-only 轻量验收工作流）与 P2（公开 backlog），递增小版本至 **v0.3.54**。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs-only，按惯例不建 tag/release，里程碑仍 v0.4.0。
+
+- **P1 落地｜docs-only 轻量验收**：新增 `.github/workflows/docs-check.yml`，在 `push` 到 `main` 且变更命中 `*.md` / `**/*.md` / `docs/**` / `RELEASE.md` / `CONTRIBUTING.md` 时触发（另留 `workflow_dispatch` 手动入口），运行 `bash scripts/verify-plugin.sh` + README/CONTRIBUTING 相对链接存在性检查，补上 `build.yml` `paths-ignore` 导致的 docs-only 无 CI 状态空白；同步修订 `.github/workflows/build.yml` 顶部注释指向新流程，完整 APK 编译仍由双 job 负责。
+- **P2 落地｜公开协作入口接上 backlog**：新建 GitHub Issues [#1 真实 arm64 libproot.so 随包与真机端到端验收](https://github.com/suidi-guliu/SuiCoCo/issues/1)、[#2 BasicTextField 原生多段选区与视图级行折叠](https://github.com/suidi-guliu/SuiCoCo/issues/2)、[#3 LSP / DAP 语义能力接入](https://github.com/suidi-guliu/SuiCoCo/issues/3)，并在 `CONTRIBUTING.md`「长期阻塞项」加入对应链接与认领引导。
+- **幂等说明**：P0「移动行」已在 v0.3.53 判定重复并固化文档口径，本轮不再改动内核与键位；18:06 日报与 12:00 日报重复提出该项，后续巡检按能力清单防重复条目直接跳过。
+- **验证**：`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过（插件未改动）；推送前本地与在线 `RELEASE.md` / `CONTRIBUTING.md` / `build.yml` 逐字节一致（diff SAME），无覆盖线上内容风险。新增工作流的链接检查逻辑在本地对 README/CONTRIBUTING 预跑通过。本地无 JDK21/Android SDK，Gradle 仍 `SDK location not found`；构建健康以在线 CI 最近双 job success 为准。
+- **未闭环**：真实 arm64 `libproot.so` 随包 + 真机端到端验收（需 NDK 27 交叉编译、SHA256/RUNPATH、arm64 真机）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP；阶段 4/5/6 todo 无 assignee（非仓库文件，成员仅所有者一人）。
+
 ## v0.3.53 — 防重复口径补强（docs-only）
 
 > 响应 2026-12-03 12:00 巡检日报（留言 `msg_561d2441811f459e9584b9d77a335b0d`）P2。进入时在线核对 `main` HEAD `8052e5103aff`（v0.3.52 三项提交已上线：README 插件数量口径校正、贡献指南、RELEASE 记录），该日报 P0（README「5 个」→「4 个」）与 P1（协作治理 / `CONTRIBUTING.md`）均已由上一轮 v0.3.52 落地并在线回读确认，幂等跳过。P2 建议新增 `MoveLineModel`「移动行 Move Line Up/Down」：经核对 `:core:editor` 的 `LineOperationsModel`（v0.3.26）已完整实现 `MOVE_UP` / `MOVE_DOWN`（UTF-16 code unit、CRLF/LF/孤立 CR 混排保持、越界夹紧、超长文本失败安全幂等 + 70 项断言），`EditorArea.kt` 已接 Alt+↑/↓ 与工具栏「↑ 行 / ↓ 行」，并覆盖复制行（Ctrl+D）/ 删除行（Ctrl+Shift+K）；新增 `MoveLineModel` 会造成重复内核与键位冲突，本轮不新增，改为在 `docs/EDITOR_CAPABILITIES.md` 补「防重复核对」提示固化覆盖关系，避免后续巡检反复提议。递增小版本至 **v0.3.53**，保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs-only，按惯例不建 tag/release，里程碑仍为 v0.4.0。

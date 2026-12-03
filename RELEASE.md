@@ -11,6 +11,15 @@
 - **插件产物**：hello / c-cpp / java / python 四个官方 `.suicj`，`bash scripts/verify-plugin.sh` 全通过；`.suicj` 仍是唯一插件格式，导入 fail-closed 校验与清单 SHA256 自洽口径不变。
 - **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
 
+## v0.3.55 — 文档段落归位 + LSP / DAP 边界口径（docs-only）
+
+> 响应 2026-12-04 00:03 巡检日报（留言 `msg_07cb0cfe145a4832a71f01d77e7bddef`）P1 / P3。进入时在线核对 `main` HEAD `5f395c1db25d`（最新小版本 v0.3.54 已上线，里程碑仍 v0.4.0）。P0「阶段5 真实 arm64 `libproot.so` 随包 + 真机端到端验收」需 NDK 27 交叉编译 / SHA256 / RUNPATH / arm64 真机，沙箱无 SDK / NDK / 真机，维持阻塞（已登记 issue #1）；P2 为项目 todo 治理、非仓库文件，本轮明确由所有者承担。本版落地 P1（文档段落错位修正）与 P3（LSP / DAP 边界与优先级口径），递增小版本至 **v0.3.55**。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs-only，按惯例不建 tag / release。
+
+- **P1 落地｜能力清单段落归位**：`docs/EDITOR_CAPABILITIES.md` 中 v0.3.45 条目的收尾句「不改文本、不动撤销树，折叠/……既有行为不变）」原错落在 v0.3.46 标题之下，导致 v0.3.45 语义未闭合、v0.3.46 开头错位；本版把该收尾句移回 v0.3.45 段落末尾并闭合括号，v0.3.46 段落改以「v0.3.46 起新增」开头，两段原文逐字保留、仅调整归属。
+- **P3 落地｜LSP / DAP 边界与优先级**：在 `docs/ARCHITECTURE.md` §7 与 `docs/EDITOR_CAPABILITIES.md`「全局说明」写明——`:core:editor` 既有纯 Kotlin 词法 / 行级内核是确定性本地基线（UTF-16、CRLF / LF / CR、越界夹紧、失败安全幂等），LSP（语义补全 / 跳转 / 重构 / 诊断）与 DAP（调试）属后续专项，须独立模块接入且可降级，不得重写或替换既有内核；优先级为阶段5 真实 proot 运行时 > 阶段4 安装向导真实执行 > BasicTextField 原生多段选区 / 视图级行折叠 > LSP / DAP，避免重复实现。
+- **验证**：`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过（插件未改动）；修改前本地与在线 `RELEASE.md` / `docs/EDITOR_CAPABILITIES.md` / `docs/ARCHITECTURE.md` 逐字节一致（diff SAME），归位后 v0.3.45 / v0.3.46 两段括号闭合、句子完整。本地无 JDK21 / Android SDK，Gradle 仍 `SDK location not found`；docs-only 命中 `paths-ignore`，构建健康以在线 CI 源码终态双 job success 为准。
+- **未闭环**：真实 arm64 `libproot.so` 随包 + 真机端到端验收（issue #1）、BasicTextField 原生多段选区与视图级行折叠（issue #2）、LSP / DAP 语义能力接入（issue #3）；阶段 4/5/6 todo 责任人本轮已明确由所有者承担。
+
 ## v0.3.54 — docs-only 轻量验收 + 公开 backlog（docs-only）
 
 > 响应 2026-12-03 18:06 巡检日报（留言 `msg_c013f506c0624f5a8105f9df8eaafd4b`）P1 / P2。进入时在线核对 `main` HEAD `489c67926dc0`（v0.3.53 已上线），该日报 P0「移动行 Move Line Up/Down」经复核属重复：`LineOperationsModel`（v0.3.26）已实现 `MOVE_UP` / `MOVE_DOWN`，`EditorArea.kt` 已接 Alt+↑/↓，且 v0.3.53 已在能力清单固化防重复口径，幂等跳过；P3（todo 责任人）属项目成员管理范畴，成员仅所有者一人，维持现状。本轮落地 P1（docs-only 轻量验收工作流）与 P2（公开 backlog），递增小版本至 **v0.3.54**。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs-only，按惯例不建 tag/release，里程碑仍 v0.4.0。

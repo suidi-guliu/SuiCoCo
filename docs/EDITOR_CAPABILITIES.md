@@ -18,6 +18,8 @@
 
 > 仍缺（贯穿多节）：BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力均属后续阶段；以下各条已落地的内核均为纯 Kotlin 标准库实现，`:core:editor` 不依赖 feature，零 Android / Compose / 三方依赖。
 
+- **LSP / DAP 边界与优先级（v0.3.55 明确）**：本清单所有已落地能力均为 `:core:editor` 纯 Kotlin 词法 / 行级内核，统一处理 UTF-16 code unit、CRLF / LF / CR 混排、越界夹紧与失败安全幂等，是当前编辑器的确定性本地基线。LSP（语义补全、跳转、重构、诊断）与 DAP（调试）尚未接入，属后续专项：须在立项后以独立模块提供，只做语义增强且必须可降级，**不得重写或替换既有词法内核**（查找 / 替换 / 正则、括号匹配、折叠 / 大纲、多光标、行操作、扩选 / 缩选 / 行选、光标历史、字符转置等在语言服务器不可用时继续可用）；优先级为「阶段5 真实 arm64 proot 运行时 > 阶段4 安装向导真实执行 > BasicTextField 原生多段选区 / 视图级行折叠 > LSP / DAP 语义能力」，避免重复投入。接入前须同步更新 [ARCHITECTURE.md](ARCHITECTURE.md) §7 与本清单的职责边界。
+
 ## 编辑基础
 
 撤销树、缩进启发式、大小写转换与括号/引号自动配对——均改文本、走撤销树整步回退，非 LSP 语义格式化。
@@ -68,11 +70,11 @@ v0.3.42 起新增**智能扩展选区（Expand Selection）**（`:core:editor` �
 
 ### v0.3.45 逐个选择匹配项 → 多光标
 
-v0.3.45 起新增**逐个选择匹配项 → 多光标（Add Selection to Next Find Match）**（`:core:editor` 的 `AddSelectionToNextMatchModel` 纯 Kotlin 内核：从当前选区之后定位下一个查找匹配，选区恰好等于某匹配时把该匹配起点确认为多光标锚点，逐个追加、越过末尾回卷到首个匹配；反向选区规范化、越界夹紧、非法区间跳过、锚点容量上限 64/硬上限 256、匹配集合指纹变化时自动清空旧锚点、UTF-16 与 CRLF/LF/CR 同口径、失败安全幂等 + 23 项单测；`EditorArea` 查找栏新增「⊕下一个」按钮、快捷键 Ctrl+Shift+D（Ctrl+D 自 v0.3.26 起占用为复制行故用 Shift 变体），内核产出的新选区经 `addSelTick` 回写 `fieldValue.selection`、已确认锚点原子写入 `MultiCursorModel` 并开启多光标操作条；与 v0.3.40「⊕全选→多光标」一次性选取职责正交）。该能力为查找与多光标两个既有内核的逐个桥接（非 BasicTextField 原生多段选区——后者仍未完成；
+v0.3.45 起新增**逐个选择匹配项 → 多光标（Add Selection to Next Find Match）**（`:core:editor` 的 `AddSelectionToNextMatchModel` 纯 Kotlin 内核：从当前选区之后定位下一个查找匹配，选区恰好等于某匹配时把该匹配起点确认为多光标锚点，逐个追加、越过末尾回卷到首个匹配；反向选区规范化、越界夹紧、非法区间跳过、锚点容量上限 64/硬上限 256、匹配集合指纹变化时自动清空旧锚点、UTF-16 与 CRLF/LF/CR 同口径、失败安全幂等 + 23 项单测；`EditorArea` 查找栏新增「⊕下一个」按钮、快捷键 Ctrl+Shift+D（Ctrl+D 自 v0.3.26 起占用为复制行故用 Shift 变体），内核产出的新选区经 `addSelTick` 回写 `fieldValue.selection`、已确认锚点原子写入 `MultiCursorModel` 并开启多光标操作条；与 v0.3.40「⊕全选→多光标」一次性选取职责正交）。该能力为查找与多光标两个既有内核的逐个桥接（非 BasicTextField 原生多段选区——后者仍未完成；不改文本、不动撤销树，折叠/注释/大纲/撤销/补全/替换/正则/括号匹配/自动配对/按词操作/多行缩进/块注释/文本工具/行尾符/空白清理/选区内查找/合并行/minimap/扩选既有行为不变）。
 
 ### v0.3.46 逐个选择上一个匹配项 → 多光标
 
-不改文本、不动撤销树，折叠/注释/大纲/撤销/补全/替换/正则/括号匹配/自动配对/按词操作/多行缩进/块注释/文本工具/行尾符/空白清理/选区内查找/合并行/minimap/扩选既有行为不变），v0.3.46 起新增**逐个选择上一个匹配项 → 多光标（Add Selection to Previous Find Match）**（`:core:editor` 的 `AddSelectionToPreviousMatchModel` 纯 Kotlin 内核：与 `AddSelectionToNextMatchModel` 严格对称，从当前确认锚点向前定位上一个查找匹配，选区恰好等于某匹配时把该匹配起点确认为锚点，逐个追加、越过开头回卷到末尾匹配；反向选区规范化、越界夹紧、非法区间跳过、锚点容量上限 64/硬上限 256、匹配集合指纹变化自动清空旧锚点、UTF-16 与 CRLF/LF/CR 同口径、失败安全幂等 + 55 项单测；`EditorArea` 查找栏新增「⊕上一个」按钮、快捷键 Ctrl+Alt+D——与「⊕下一个」Ctrl+Shift+D 对称且避开 Ctrl+D 复制行，并为 Ctrl+D/Ctrl+Shift+D 分支补 `!isAltPressed` 守卫防串扰，与「⊕下一个」共用选区回写通道与 `MultiCursorModel` 锚点写入；与 v0.3.40「⊕全选→多光标」一次性选取职责正交）。该能力为查找与多光标两个既有内核的向前逐个桥接（非 BasicTextField 原生多段选区——后者仍未完成；不改文本、不动撤销树，折叠/注释/大纲/撤销/补全/替换/正则/括号匹配/自动配对/按词操作/多行缩进/块注释/文本工具/行尾符/空白清理/选区内查找/合并行/逐个下一个/minimap/扩选既有行为不变），LSP 语义级逐个重构属后续。
+v0.3.46 起新增**逐个选择上一个匹配项 → 多光标（Add Selection to Previous Find Match）**（`:core:editor` 的 `AddSelectionToPreviousMatchModel` 纯 Kotlin 内核：与 `AddSelectionToNextMatchModel` 严格对称，从当前确认锚点向前定位上一个查找匹配，选区恰好等于某匹配时把该匹配起点确认为锚点，逐个追加、越过开头回卷到末尾匹配；反向选区规范化、越界夹紧、非法区间跳过、锚点容量上限 64/硬上限 256、匹配集合指纹变化自动清空旧锚点、UTF-16 与 CRLF/LF/CR 同口径、失败安全幂等 + 55 项单测；`EditorArea` 查找栏新增「⊕上一个」按钮、快捷键 Ctrl+Alt+D——与「⊕下一个」Ctrl+Shift+D 对称且避开 Ctrl+D 复制行，并为 Ctrl+D/Ctrl+Shift+D 分支补 `!isAltPressed` 守卫防串扰，与「⊕下一个」共用选区回写通道与 `MultiCursorModel` 锚点写入；与 v0.3.40「⊕全选→多光标」一次性选取职责正交）。该能力为查找与多光标两个既有内核的向前逐个桥接（非 BasicTextField 原生多段选区——后者仍未完成；不改文本、不动撤销树，折叠/注释/大纲/撤销/补全/替换/正则/括号匹配/自动配对/按词操作/多行缩进/块注释/文本工具/行尾符/空白清理/选区内查找/合并行/逐个下一个/minimap/扩选既有行为不变），LSP 语义级逐个重构属后续。
 
 ### v0.3.47 收缩选区 Shrink Selection
 

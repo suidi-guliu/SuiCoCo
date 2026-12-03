@@ -1,0 +1,55 @@
+name: Docs check
+
+# 轻量文档验收：build.yml 的 paths-ignore 会让 docs-only 提交跳过完整 APK 编译，
+# 这里补一条只跑插件校验 + 文档链接存在性的绿色状态，保证文档迭代也可追溯。
+# 完整编译仍由 build.yml 的 Build suicoco / build-plugins 双 job 负责。
+on:
+  push:
+    branches: [main]
+    paths:
+      - '*.md'
+      - '**/*.md'
+      - 'docs/**'
+      - 'RELEASE.md'
+      - 'CONTRIBUTING.md'
+  workflow_dispatch:
+
+jobs:
+  docs-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify official .suicj plugins
+        run: bash scripts/verify-plugin.sh
+
+      - name: Check relative links in README / CONTRIBUTING
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+
+          roots = ["README.md", "CONTRIBUTING.md"]
+          link_re = re.compile(r'\[[^\]]*\]\(([^)\s]+)\)')
+          bad = []
+          for root in roots:
+              if not os.path.isfile(root):
+                  continue
+              with open(root, encoding="utf-8") as fh:
+                  for lineno, line in enumerate(fh, 1):
+                      for raw in link_re.findall(line):
+                          target = raw.strip('<>')
+                          if target.startswith('#') or re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:', target):
+                              continue
+                          path = target.split('#', 1)[0]
+                          if not path:
+                              continue
+                          full = os.path.normpath(os.path.join(os.path.dirname(root), path))
+                          if not os.path.exists(full):
+                              bad.append("%s:%d: missing %s" % (root, lineno, target))
+          if bad:
+              print("Broken relative doc links:")
+              print("\n".join(bad))
+              sys.exit(1)
+          print("README.md / CONTRIBUTING.md: relative links OK")
+          PY

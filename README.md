@@ -9,7 +9,7 @@ suicoco 是一款原生安卓应用（Kotlin + Jetpack Compose），提供 VSCod
 
 ## 版本标记口径
 
-- **里程碑版本**（如 **v0.4.0**）：对外发布的 Git tag / GitHub Release，附 APK + 5 个 `.suicj` 产物。
+- **里程碑版本**（如 **v0.4.0**）：对外发布的 Git tag / GitHub Release，附 APK + 4 个 `.suicj` 产物。
 - **功能迭代序号**（如 v0.3.40）：`RELEASE.md` 记录的纯源码 / 文档小版本，随 `main` 提交推进，不逐个建 tag。
 - 两者**不是语义版本（SemVer）大小比较**：v0.3.40 表示第 40 次功能迭代，晚于里程碑 v0.3.4 发布，数值递增不代表里程碑回退或版本倒退。
 
@@ -77,6 +77,7 @@ bash scripts/verify-plugin.sh
 - [安装向导设计](docs/INSTALLER_DESIGN.md)
 - [版本记录](RELEASE.md)
 - [编辑器能力清单（v0.3.x 内核分类）](docs/EDITOR_CAPABILITIES.md)
+- [贡献指南](CONTRIBUTING.md)
 
 ## GitHub
 

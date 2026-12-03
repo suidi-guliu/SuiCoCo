@@ -43,5 +43,10 @@
 
 ## 长期阻塞项（欢迎方案，避免重复投入）
 
-- 真实 arm64 `libproot.so` 随包：NDK 27 交叉编译 + SHA256 / RUNPATH + arm64 真机端到端验收。
-- BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力。
+以下事项已登记为公开 issue，请先到对应 issue 认领 / 讨论，避免重复投入：
+
+- [#1 真实 arm64 `libproot.so` 随包与真机端到端验收](https://github.com/suidi-guliu/SuiCoCo/issues/1)：NDK 27 交叉编译 + SHA256 / RUNPATH + arm64 真机端到端验收。
+- [#2 BasicTextField 原生多段选区与视图级行折叠](https://github.com/suidi-guliu/SuiCoCo/issues/2)：逐光标选区渲染、渲染层折叠。
+- [#3 LSP / DAP 语义能力接入](https://github.com/suidi-guliu/SuiCoCo/issues/3)：语义跳转、补全、诊断与断点调试。
+
+编辑器内核的既有能力边界见 [docs/EDITOR_CAPABILITIES.md](docs/EDITOR_CAPABILITIES.md)；「移动行 Move Line Up / Down」已由 `LineOperationsModel` 覆盖且 Alt+↑/↓ 已占用，勿重复新增内核。

@@ -6,6 +6,7 @@ on:
     # 纯文档提交（docs/**、RELEASE.md、根目录 *.md）不触发完整 APK 编译，
     # 避免 docs-only 回填产生 failure/cancelled 噪音污染 CI 追溯（2026-11-29 18:00 巡检 P1）。
     # 源码 / 构建脚本变更仍正常触发双 job；workflow_dispatch 保留手动强制构建入口。
+    # docs-only 提交的插件校验 + 文档链接验收由 docs-check.yml 承担（2026-12-03 18:06 巡检 P1）。
     paths-ignore:
       - 'docs/**'
       - 'RELEASE.md'

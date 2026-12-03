@@ -11,6 +11,15 @@
 - **插件产物**：hello / c-cpp / java / python 四个官方 `.suicj`，`bash scripts/verify-plugin.sh` 全通过；`.suicj` 仍是唯一插件格式，导入 fail-closed 校验与清单 SHA256 自洽口径不变。
 - **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
 
+## v0.3.53 — 防重复口径补强（docs-only）
+
+> 响应 2026-12-03 12:00 巡检日报（留言 `msg_561d2441811f459e9584b9d77a335b0d`）P2。进入时在线核对 `main` HEAD `8052e5103aff`（v0.3.52 三项提交已上线：README 插件数量口径校正、贡献指南、RELEASE 记录），该日报 P0（README「5 个」→「4 个」）与 P1（协作治理 / `CONTRIBUTING.md`）均已由上一轮 v0.3.52 落地并在线回读确认，幂等跳过。P2 建议新增 `MoveLineModel`「移动行 Move Line Up/Down」：经核对 `:core:editor` 的 `LineOperationsModel`（v0.3.26）已完整实现 `MOVE_UP` / `MOVE_DOWN`（UTF-16 code unit、CRLF/LF/孤立 CR 混排保持、越界夹紧、超长文本失败安全幂等 + 70 项断言），`EditorArea.kt` 已接 Alt+↑/↓ 与工具栏「↑ 行 / ↓ 行」，并覆盖复制行（Ctrl+D）/ 删除行（Ctrl+Shift+K）；新增 `MoveLineModel` 会造成重复内核与键位冲突，本轮不新增，改为在 `docs/EDITOR_CAPABILITIES.md` 补「防重复核对」提示固化覆盖关系，避免后续巡检反复提议。递增小版本至 **v0.3.53**，保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs-only，按惯例不建 tag/release，里程碑仍为 v0.4.0。
+
+- **P0 / P1（幂等跳过）**：README 数量口径与 `CONTRIBUTING.md` 已在 v0.3.52 上线，本轮不重复修改。
+- **P2（复核后不新增内核，改补文档口径）**：`docs/EDITOR_CAPABILITIES.md`「行与文本操作」v0.3.26 条目下新增防重复核对提示，明确移动行已由 `LineOperationsModel` 覆盖、Alt+↑/↓ 已占用，后续巡检直接跳过该建议。
+- **验证**：`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过（插件未改动）；修改前本地与在线 `RELEASE.md` / `docs/EDITOR_CAPABILITIES.md` 逐字节一致（diff SAME），无覆盖线上内容风险。本地无 JDK21/Android SDK，Gradle 仍 `SDK location not found`，构建健康以在线 CI v0.3.51 源码终态双 job success 为准；docs-only 命中 `paths-ignore`，不触发新编译。
+- **未闭环**：真实 arm64 `libproot.so` 随包 + 真机端到端验收（需 NDK 27 交叉编译、SHA256/RUNPATH、arm64 真机）、BasicTextField 原生多段选区、视图级行折叠、LSP/DAP；阶段 4/5/6 todo 无 assignee（非仓库文件，成员仅所有者一人）。
+
 ## v0.3.52 — 文档口径校正 + 贡献指南（docs-only）
 
 > 响应 2026-12-03 05:59 巡检日报（留言 `msg_6b3295eff36745f19b164c6b387ebbd2`）P0 / P2。进入时在线核对 `main` HEAD `991d1c43be2a`（v0.3.51 字符转置已由上一轮落地，`TransposeModel.kt` 在线 200 / 7,011 字节，CI 双 job success）：该日报 P1 已闭环，幂等跳过；P0「README 插件数量口径不一致」与 P2 中属于仓库范畴的「新增 `CONTRIBUTING.md`」本轮处理，递增小版本至 **v0.3.52**。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；本版为 docs-only，按惯例不建 tag/release，里程碑仍为 v0.4.0。

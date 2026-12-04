@@ -13,8 +13,9 @@ android {
         applicationId = "com.suicoco"
         minSdk = 33
         targetSdk = 33
-        versionCode = 1
-        versionName = "0.1.0"
+        // v0.4.1 里程碑：对齐对外版本号，并让 Android 包管理器把它识别为 v0.4.0 的升级。
+        versionCode = 2
+        versionName = "0.4.1"
         vectorDrawables { useSupportLibrary = true }
     }
 

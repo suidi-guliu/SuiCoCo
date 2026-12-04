@@ -65,6 +65,12 @@ jobs:
       - name: Gradle 编译
         run: ./gradlew :app:assembleDebug --no-daemon
 
+      # issue #1 的可自动化部分：随包 libproot.so 一旦落地即强制校验 ELF64/AArch64、
+      # SHA256、RUNPATH 与 NEEDED；当前仓库尚无真实二进制，步骤自动跳过，不伪造通过。
+      - name: 校验随包 arm64 libproot.so（若存在）
+        if: hashFiles('release/libproot.so') != ''
+        run: bash scripts/verify-proot-elf.sh release/libproot.so
+
       - name: 上传 APK
         uses: actions/upload-artifact@v6
         with:

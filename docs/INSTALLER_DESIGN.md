@@ -44,6 +44,20 @@ libproot.so -r <rootfs> -0 \
   -k 6.1.0 --verbose=-1 <command...>
 ```
 
+### 5.1 随包 libproot.so 验收清单（v0.4.1 落地自动化部分）
+
+真实 arm64 `libproot.so` 仍受 NDK 27 交叉编译 + arm64 平板真机条件限制（issue #1），但以下静态校验已可由 `scripts/verify-proot-elf.sh` 自动执行，并在 `.github/workflows/build.yml` 中于 `release/libproot.so` 存在时强制运行：
+
+```bash
+bash scripts/verify-proot-elf.sh release/libproot.so [期望SHA256]
+```
+
+- ELF64 / 小端 / `ET_DYN` / `EM_AARCH64`（e_machine=183），magic 与文件头字段逐项校验；
+- SHA256 计算输出，传入期望值时严格比对，不一致即失败；
+- `RUNPATH` / `RPATH` 仅允许 `$ORIGIN` / `${ORIGIN}` 及其子路径，禁止 host 绝对路径或外链目录；
+- `NEEDED` 不得含路径分隔符、glibc 风格 `*.so.6`、`ld-linux`、`libsu*` / `Shizuku*` 等 host root / root 栈依赖；
+- 本脚本**不产出也不伪装** libproot.so：仓库当前 `:native:proot` 仍为 arm64 ELF 校验 JNI 桥，真实 proot 二进制需在具备 NDK 27 的环境交叉编译后放入 `release/` 并登记 SHA256，再经真机完成「启动 proot → apt 官方源安装 → 四语言工具链可用」验收。
+
 ## 6. 原型与真实执行
 
 - 网页/原型阶段：向导步骤为模拟（点击即标记完成）

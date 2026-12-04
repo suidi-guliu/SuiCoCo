@@ -16,7 +16,9 @@ on:
 
 jobs:
   docs-check:
-    runs-on: ubuntu-latest
+    # 与 build.yml / build-plugins.yml 对齐固定 runner，避免 ubuntu-latest 漂移导致
+    # Node 弃用警告复现（v0.2.6「runner 固定」口径；2026-12-04 23:59 巡检 P2）。
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v5

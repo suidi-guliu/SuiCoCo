@@ -11,6 +11,15 @@
 - **插件产物**：hello / c-cpp / java / python 四个官方 `.suicj`，`bash scripts/verify-plugin.sh` 全通过；`.suicj` 仍是唯一插件格式，导入 fail-closed 校验与清单 SHA256 自洽口径不变。
 - **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
 
+## v0.3.56 — docs-check 链接校验覆盖 docs/ 子目录（docs-only）
+
+> 响应 2026-12-04 06:06 巡检日报（留言 `msg_f1bb1fb04a274f27b5452f9723cb288d`）P1 / P2。进入时在线核对 `main` HEAD `ae0a7a84b962`（v0.3.55 docs-only 已上线，最新里程碑仍 v0.4.0），本地 `RELEASE.md` 与在线 SHA256 逐字节一致，docs-only 安全可改。P0「阶段5 真实 arm64 `libproot.so` 随包 + 真机端到端验收」需 NDK 27 交叉编译 / SHA256 / RUNPATH / arm64 真机，沙箱无 SDK / NDK / 真机，维持阻塞（issue #1）；本轮落地 P1（docs-check 链接校验扩至 `docs/` 子目录）与 P2 剩余治理（阶段5 todo 转 paused），递增小版本至 **v0.3.56**。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs-only 与项目治理，按惯例不建 tag / release。
+
+- **P1 落地｜docs/ 相对链接纳入 CI 防御**：`.github/workflows/docs-check.yml` 链接检查的 `roots` 由 `["README.md", "CONTRIBUTING.md"]` 扩为 `["README.md", "CONTRIBUTING.md"] + sorted(glob.glob("docs/*.md"))`（新增 `import glob`），覆盖 `ARCHITECTURE.md` / `EDITOR_CAPABILITIES.md` / `INSTALLER_DESIGN.md` / `PLUGIN_SPEC.md` 四份文档的相互相对链接；步骤名与通过文案同步改为 `... / docs`。v0.3.55 刚做段落归位、文档处于活跃编辑期，补齐后 docs-only 提交也能拦截断链，修复 `build.yml` `paths-ignore` 下 docs/ 子目录链接无 CI 校验的缺口。
+- **P2 落地｜todo 状态治理**：核对项目 6 个 todo——阶段1/2/3 已 done，阶段4/5/6 的 assignee 已于上轮补齐为所有者（本轮幂等不再重复指派）；阶段5（`rB3nYu`）为依赖 NDK 交叉编译与 arm64 真机的长期阻塞项，按真实进度由 running 调整为 paused 并注明阻塞原因，阶段4/6 保持 running（安装链路已通、随包二进制未闭环 / 插件市场闭环已落地）。
+- **验证**：`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过（插件未改动）；扩展后的链接检查逻辑在本地对 6 个 roots（README / CONTRIBUTING + 4 份 docs）预跑 0 断链，通过文案已更新。本地无 JDK21 / Android SDK，Gradle 仍 `SDK location not found`；docs-only 命中 `paths-ignore`，构建健康以在线 CI 源码终态双 job success 为准。
+- **未闭环**：真实 arm64 `libproot.so` 随包 + 真机端到端验收（issue #1）、BasicTextField 原生多段选区与视图级行折叠（issue #2）、LSP / DAP 语义能力接入（issue #3）；阶段5 todo 已标 paused，待具备 NDK 27 + arm64 平板的专门环境再恢复。
+
 ## v0.3.55 — 文档段落归位 + LSP / DAP 边界口径（docs-only）
 
 > 响应 2026-12-04 00:03 巡检日报（留言 `msg_07cb0cfe145a4832a71f01d77e7bddef`）P1 / P3。进入时在线核对 `main` HEAD `5f395c1db25d`（最新小版本 v0.3.54 已上线，里程碑仍 v0.4.0）。P0「阶段5 真实 arm64 `libproot.so` 随包 + 真机端到端验收」需 NDK 27 交叉编译 / SHA256 / RUNPATH / arm64 真机，沙箱无 SDK / NDK / 真机，维持阻塞（已登记 issue #1）；P2 为项目 todo 治理、非仓库文件，本轮明确由所有者承担。本版落地 P1（文档段落错位修正）与 P3（LSP / DAP 边界与优先级口径），递增小版本至 **v0.3.55**。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs-only，按惯例不建 tag / release。

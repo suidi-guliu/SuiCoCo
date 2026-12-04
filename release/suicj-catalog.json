@@ -9,7 +9,7 @@
       "version": "0.1.0",
       "description": "第三方插件开发示例：注册命令与状态栏消息，演示 .suicj 插件 API 最小用法。",
       "file": "suicj.example.hello.suicj",
-      "sha256": "6fbb5ed928429732fb446c05736bdb791b1e6553895c3ac6089dc2942c9f529f",
+      "sha256": "8bc54b6a8c94e7f945d80ca8d5d50543fcdd6671eabcd2dda0f8a1801438daef",
       "engine": ">=0.1.0",
       "requiresEnv": null
     },
@@ -19,7 +19,7 @@
       "version": "0.1.0",
       "description": "C 与 C++ 语法高亮、代码补全、代码片段与编译运行任务（依赖 cpp 语言环境，官方源安装）。",
       "file": "suicj.lang.c-cpp.suicj",
-      "sha256": "a514b594299b6d1f2a589dbdbfa0f8087319d42c19a46a1269e1573effdb246e",
+      "sha256": "26f95c96d482c921a0572b1ab4a54adea65ebaf8d28d085bb1fe940a4647bc7a",
       "engine": ">=0.1.0",
       "requiresEnv": "cpp"
     },
@@ -29,7 +29,7 @@
       "version": "0.1.0",
       "description": "Java 语法高亮、补全、代码片段与编译运行任务（依赖 java 语言环境 OpenJDK，官方源安装）。",
       "file": "suicj.lang.java.suicj",
-      "sha256": "cfb8f01b337161b81030e633ef1eb15d1775de7e4052d99c231db82909a20297",
+      "sha256": "ec0464fd2267ab246f7ebf75d251cf41314d41859ae13706823d7172ca939785",
       "engine": ">=0.1.0",
       "requiresEnv": "java"
     },
@@ -39,7 +39,7 @@
       "version": "0.1.0",
       "description": "Python 语法高亮、补全、片段与运行任务（依赖 python 语言环境，官方源安装）。",
       "file": "suicj.lang.python.suicj",
-      "sha256": "d468f3169bc109c6d70e7f1d79ef62cf1cdaced58c5cfcdc1381898fde4147c3",
+      "sha256": "b923bfea2e3634494f42594e7302ba4a644070f60d5582b73e3bc65d3fccc338",
       "engine": ">=0.1.0",
       "requiresEnv": "python"
     }

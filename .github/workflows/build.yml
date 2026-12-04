@@ -71,6 +71,12 @@ jobs:
         if: hashFiles('release/libproot.so') != ''
         run: bash scripts/verify-proot-elf.sh release/libproot.so
 
+      # issue #1 可自动化部分的第二步：校验通过后复制到 jniLibs/arm64-v8a 并登记 SHA256；
+      # 二进制不存在时条件跳过，脚本本身 fail-closed，不伪造随包产物。
+      - name: 打包随包 arm64 libproot.so（若存在）
+        if: hashFiles('release/libproot.so') != ''
+        run: bash scripts/package-proot.sh release/libproot.so
+
       - name: 上传 APK
         uses: actions/upload-artifact@v6
         with:

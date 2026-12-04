@@ -10,6 +10,17 @@
 - **能力跨度**：撤销树、minimap（点击跳转 / 拖拽连续滑动）、多光标（批量编辑 / 逐个选择上/下一个匹配 / 全选匹配）、逐光标 caret 定位与多段选区高亮、文件内查找 / 替换 / 正则 / 选区内查找、括号匹配、代码折叠、符号大纲、自动缩进、转到行、行操作、大小写转换、缩进指南线、按词移动 / 删除、自动配对括号引号、多行缩进 / 块注释、缩进转换 / 行排序、行尾符切换、空白清理、智能扩选 / 缩选 / 行选、合并行、插入新行、光标位置历史导航。完整分类清单、版本对应与各内核边界见 [docs/EDITOR_CAPABILITIES.md](docs/EDITOR_CAPABILITIES.md)。
 - **插件产物**：hello / c-cpp / java / python 四个官方 `.suicj`，`bash scripts/verify-plugin.sh` 全通过；`.suicj` 仍是唯一插件格式，导入 fail-closed 校验与清单 SHA256 自洽口径不变。
 - **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
+- **APK 产物基线边界（v0.3.57 补充）**：本版 APK 基于 v0.3.50 源码终态 `3707323aacfc`，**不含**此后合入 `main` 的 v0.3.51～v0.3.56 编辑器内核改进（字符转置 Transpose、光标位置历史导航等）。`main` 分支已包含这些能力，可从源码构建获得；如需随包交付，待具备新 APK 构建与真机验收条件后再发布新里程碑（如 v0.4.1）。详见 [docs/EDITOR_CAPABILITIES.md](docs/EDITOR_CAPABILITIES.md) 版本对应。
+
+## v0.3.57 — build-plugins 并发推送防御 + docs-check 升级 checkout@v5（docs/CI-only）
+
+> 响应 2026-12-04 12:00 巡检日报（留言 `msg_1dbf29ba9ba24f4cb82c2a434645be6d`）P1 / P2 / P3。进入时在线核对 `main` HEAD `87a2978144`（v0.3.56 + 产物提交已上线，最新里程碑仍 v0.4.0）。P1 失败 run `47264041335` 经日志核实：首跑因与主会话并发推送 `git push` 非快进（non-fast-forward）失败，插件校验本身全绿，rerun 后已 success（`777eaa6..87a2978`）；日报建议的防御性改动此前未落地，本轮补齐。P0「阶段5 真实 arm64 `libproot.so` 随包 + 真机端到端」需 NDK 27 / SHA256 / RUNPATH / arm64 平板，沙箱无 SDK / NDK / 真机，维持阻塞（issue #1）。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs/CI-only，按惯例不建 tag / release。
+
+- **P1 落地｜build-plugins 并发推送防御**：`.github/workflows/build-plugins.yml` 的 `paths-ignore` 增加 `.github/workflows/**`，CI/文档改动不再触发无意义的插件重打包；产物提交步骤改为 `git pull --rebase origin main` 后再 push，并以 `git log @{u}..HEAD` 判空——若并发 job 已并入相同产物则安全跳过重复 push，避免 non-fast-forward；`actions/checkout@v5` 增加 `fetch-depth: 0`，保证 rebase 具备完整祖先链。
+- **P3 落地｜消除 Node 20 弃用警告**：`.github/workflows/docs-check.yml` 的 `actions/checkout@v4` 升级为 `actions/checkout@v5`，消除 Docs check 的 Node 20 deprecated 警告。
+- **P2 落地｜版本边界说明**：在 v0.4.0 里程碑条目补充「APK 产物基线边界」，明确该 APK 不含 v0.3.51～v0.3.56 的 `main` 源码改进，避免用户误以为对外 APK 已含全部 `main` 能力；本轮评估后不新建里程碑（无新 APK 构建 / 真机验收条件），以文档口径明确边界。
+- **验证**：`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过（插件未改动）；两处 workflow YAML 在本地做语法与缩进检查通过。本地无 JDK21 / Android SDK，Gradle 仍 `SDK location not found`；docs/CI-only 命中 `paths-ignore`，构建健康以在线 CI 源码终态双 job success 为准。
+- **未闭环**：真实 arm64 `libproot.so` 随包 + 真机端到端验收（issue #1）、BasicTextField 原生多段选区与视图级行折叠（issue #2）、LSP / DAP 语义能力接入（issue #3）；阶段5 todo 已标 paused，待具备 NDK 27 + arm64 平板的专门环境再恢复。
 
 ## v0.3.56 — docs-check 链接校验覆盖 docs/ 子目录（docs-only）
 

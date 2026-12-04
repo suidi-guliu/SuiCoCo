@@ -1,6 +1,17 @@
 # suicoco 版本记录
 
-> **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 **v0.4.0**，附 4 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
+> **版本标记惯例（2026-11-22 明确，止住每轮重复提示）**：仅**对外发布里程碑**建 Git tag / GitHub Release（当前最新 **v0.4.1**，附 4 个 `.suicj` + APK 产物）；功能迭代 v0.2.5～v0.3.x 的纯源码/文档小版本只记入本文件、随 `main` 提交推进，不逐个建标。此为既有惯例的书面确认，非遗漏；如需改为逐版建标再单独立项。
+
+## v0.4.1 — 里程碑：随包最新编辑器内核 + Android 版本标识对齐（对外发布版）
+
+> 响应 2026-12-04 18:00 巡检日报（留言 `msg_cb23db0159844d0699413fd9aedc17f7`）P1。进入时线上 HEAD `d420e19`（v0.3.57）已用文档说明 v0.4.0 APK 不含 v0.3.51+ 能力，但下载用户仍拿不到该能力；本版不再只做边界说明，而是由在线 CI 重新构建 APK 并建立 Git tag / GitHub Release，把 `main` 的最新源码能力随包交付。保持三条不变量：**无 host root / apt 官方源 / 仅 arm64-v8a**。
+
+- **基线源码与 CI**：功能源码基线 `f628a3e087564`（v0.4.1 版本标识 + libproot.so 校验工具链），产物提交 `fd5bd87` 仅回写 `.suicj`/清单，不改变 APK 源码。`Build suicoco` run `47372451257`（completed / **success**）、`build-plugins` run `47372451130`（**success**）、`Docs check` run `47372451162`（**success**）。本地无 JDK21 / Android SDK，Gradle 仍 `SDK location not found`，APK 以在线 CI 产物为准。
+- **APK 产物**：`suicoco-debug-apk` 压缩产物 **16,732,212 字节**，解压 `app-debug.apk` **61,425,718 字节**，SHA256 `4b574d44bed98b725c89f481ca04a1bb21bb1dbba792fe4f3cdb4e33228c1776`。`app/build.gradle.kts` 由 `versionCode = 1 / versionName = "0.1.0"` 调整为 **`versionCode = 2 / versionName = "0.4.1"`**，Android 包管理器可将本版识别为 v0.4.0 的升级而非同版本覆盖。
+- **能力跨度**：相较 v0.4.0（基线 `3707323` / v0.3.50），本版 APK 包含 v0.3.51 字符转置 Transpose Characters，以及其后 v0.3.52～v0.3.57 的 `main` 源码终态；完整分类清单与职责边界见 [docs/EDITOR_CAPABILITIES.md](docs/EDITOR_CAPABILITIES.md)。本版不改变编辑器内核边界，LSP / DAP、BasicTextField 原生多段选区、视图级行折叠仍未接入。
+- **P0 进展（issue #1 部分闭环）**：新增 `scripts/verify-proot-elf.sh`，自动校验 ELF64 / 小端 / `ET_DYN` / `EM_AARCH64`、SHA256、`RUNPATH`/`RPATH`（仅允许 `$ORIGIN`）与 `NEEDED`（禁 glibc/host-root/root 栈依赖）；`.github/workflows/build.yml` 在 `release/libproot.so` 存在时强制运行，当前仓库尚无真实二进制故条件跳过。`docs/INSTALLER_DESIGN.md` §5.1 补齐验收清单。**真实 proot 二进制与 arm64 真机端到端仍阻塞**，本版不伪造随包 .so。
+- **插件产物**：hello / c-cpp / java / python 四个官方 `.suicj` 随 Release 发布，`bash scripts/verify-plugin.sh` 全部通过；`.suicj` 仍是唯一插件格式，导入 fail-closed 校验与清单 SHA256 自洽口径不变。
+- **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + 真机验收，issue #1）、BasicTextField 原生多段选区与视图级行折叠（issue #2）、LSP / DAP 语义能力（issue #3）。
 
 ## v0.4.0 — 里程碑：v0.3.5～v0.3.50 功能迭代收束（对外发布版）
 
@@ -10,7 +21,7 @@
 - **能力跨度**：撤销树、minimap（点击跳转 / 拖拽连续滑动）、多光标（批量编辑 / 逐个选择上/下一个匹配 / 全选匹配）、逐光标 caret 定位与多段选区高亮、文件内查找 / 替换 / 正则 / 选区内查找、括号匹配、代码折叠、符号大纲、自动缩进、转到行、行操作、大小写转换、缩进指南线、按词移动 / 删除、自动配对括号引号、多行缩进 / 块注释、缩进转换 / 行排序、行尾符切换、空白清理、智能扩选 / 缩选 / 行选、合并行、插入新行、光标位置历史导航。完整分类清单、版本对应与各内核边界见 [docs/EDITOR_CAPABILITIES.md](docs/EDITOR_CAPABILITIES.md)。
 - **插件产物**：hello / c-cpp / java / python 四个官方 `.suicj`，`bash scripts/verify-plugin.sh` 全通过；`.suicj` 仍是唯一插件格式，导入 fail-closed 校验与清单 SHA256 自洽口径不变。
 - **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
-- **APK 产物基线边界（v0.3.57 补充）**：本版 APK 基于 v0.3.50 源码终态 `3707323aacfc`，**不含**此后合入 `main` 的 v0.3.51～v0.3.56 编辑器内核改进（字符转置 Transpose、光标位置历史导航等）。`main` 分支已包含这些能力，可从源码构建获得；如需随包交付，待具备新 APK 构建与真机验收条件后再发布新里程碑（如 v0.4.1）。详见 [docs/EDITOR_CAPABILITIES.md](docs/EDITOR_CAPABILITIES.md) 版本对应。
+- **APK 产物基线边界（v0.3.57 补充）**：本版 APK 基于 v0.3.50 源码终态 `3707323aacfc`，**不含**此后合入 `main` 的 v0.3.51～v0.3.56 编辑器内核改进（字符转置 Transpose、光标位置历史导航等）。`main` 分支已包含这些能力，可从源码构建获得；如需随包交付，待具备新 APK 构建与真机验收条件后再发布新里程碑（如 v0.4.1）。详见 [docs/EDITOR_CAPABILITIES.md](docs/EDITOR_CAPABILITIES.md) 版本对应。**该边界已由 v0.4.1 关闭**：v0.4.1 重新构建 APK，随包交付 v0.3.51+ 源码能力。
 
 ## v0.3.57 — build-plugins 并发推送防御 + docs-check 升级 checkout@v5（docs/CI-only）
 

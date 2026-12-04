@@ -23,6 +23,16 @@
 - **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
 - **APK 产物基线边界（v0.3.57 补充）**：本版 APK 基于 v0.3.50 源码终态 `3707323aacfc`，**不含**此后合入 `main` 的 v0.3.51～v0.3.56 编辑器内核改进（字符转置 Transpose、光标位置历史导航等）。`main` 分支已包含这些能力，可从源码构建获得；如需随包交付，待具备新 APK 构建与真机验收条件后再发布新里程碑（如 v0.4.1）。详见 [docs/EDITOR_CAPABILITIES.md](docs/EDITOR_CAPABILITIES.md) 版本对应。**该边界已由 v0.4.1 关闭**：v0.4.1 重新构建 APK，随包交付 v0.3.51+ 源码能力。
 
+## v0.3.58 — docs-check runner 固定 + libproot.so 打包脚本（docs/CI-only）
+
+> 响应 2026-12-04 23:59 巡检日报（留言 `msg_d77a6a97b7a54ee792ac168074c5cecf`）P2 / P0。进入时在线 HEAD `5c5aa0c`（v0.4.1 里程碑已发布，日报 P1 已闭环，本轮幂等跳过）。P0 真实 arm64 `libproot.so` 与真机端到端仍需 NDK 27 + arm64 平板（issue #1），维持阻塞；本轮补齐其可自动化的「打包 + SHA256 登记」环节。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs/CI-only，按惯例不建 tag / release。
+
+- **P2 落地｜docs-check runner 固定**：`.github/workflows/docs-check.yml` 的 `runs-on` 由 `ubuntu-latest` 固定为 `ubuntu-24.04`，与 `build.yml` / `build-plugins.yml` 对齐，避免 runner 漂移导致 Node 弃用警告复现（沿用 v0.2.6「runner 固定」口径）。
+- **P0 进展｜libproot.so 打包自动化**：新增 `scripts/package-proot.sh`，在 `release/libproot.so` 存在时先复跑 `scripts/verify-proot-elf.sh` 的 ELF64 / AArch64 / SHA256 / RUNPATH / NEEDED 静态校验，再复制到 `app/src/main/jniLibs/arm64-v8a/libproot.so`（`ProotManager` 在 `SUICOCO_PROOT` 未注入时的 `nativeLibraryDir` 回退路径）并写入 `release/libproot.sha256`；`.github/workflows/build.yml` 在校验步骤后追加打包步骤，二进制不存在时条件跳过、不伪造产物。`docs/INSTALLER_DESIGN.md` §5.1 补齐打包与清单口径。
+- **验证**：`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过；新打包脚本以缺失源路径做 fail-closed 自测（exit 1 并明确提示 NDK 27 / issue #1），三份 workflow 的 YAML 解析通过。本地无 JDK21 / Android SDK，Gradle 仍 `SDK location not found`，构建健康以在线 CI 为准。
+- **未闭环**：真实 arm64 `libproot.so` 随包 + 真机端到端（issue #1）、issue #2（原生多段选区 / 行折叠）与 #3（LSP / DAP）长期专项。
+- **幂等说明**：v0.3.52～v0.3.57 已落地项与 v0.4.1 里程碑均未重复修改。
+
 ## v0.3.57 — build-plugins 并发推送防御 + docs-check 升级 checkout@v5（docs/CI-only）
 
 > 响应 2026-12-04 12:00 巡检日报（留言 `msg_1dbf29ba9ba24f4cb82c2a434645be6d`）P1 / P2 / P3。进入时在线核对 `main` HEAD `87a2978144`（v0.3.56 + 产物提交已上线，最新里程碑仍 v0.4.0）。P1 失败 run `47264041335` 经日志核实：首跑因与主会话并发推送 `git push` 非快进（non-fast-forward）失败，插件校验本身全绿，rerun 后已 success（`777eaa6..87a2978`）；日报建议的防御性改动此前未落地，本轮补齐。P0「阶段5 真实 arm64 `libproot.so` 随包 + 真机端到端」需 NDK 27 / SHA256 / RUNPATH / arm64 平板，沙箱无 SDK / NDK / 真机，维持阻塞（issue #1）。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs/CI-only，按惯例不建 tag / release。

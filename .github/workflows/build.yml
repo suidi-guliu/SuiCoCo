@@ -66,12 +66,23 @@ jobs:
         run: ./gradlew :app:assembleDebug --no-daemon
 
       # issue #1 的可自动化部分：随包 libproot.so 一旦落地即强制校验 ELF64/AArch64、
-      # SHA256、RUNPATH 与 NEEDED；当前仓库尚无真实二进制，步骤自动跳过，不伪造通过。
+      # SHA256、RUNPATH 与 NEEDED；期望 SHA256 从 RELEASE.md 发布清单登记行读取，
+      # 使「校验自洽」自动化。未登记时 fail-closed；无真实二进制时条件跳过，不伪造通过。
       - name: 校验随包 arm64 libproot.so（若存在）
         if: hashFiles('release/libproot.so') != ''
-        run: bash scripts/verify-proot-elf.sh release/libproot.so
+        run: |
+          set -euo pipefail
+          EXPECTED="$(grep -oE '^PROOT_EXPECTED_SHA256: [0-9a-f]{64}$' RELEASE.md | head -n1 | awk '{print $2}' || true)"
+          if [ -z "$EXPECTED" ]; then
+            echo "FAIL: RELEASE.md 未登记有效的 PROOT_EXPECTED_SHA256（issue #1），拒绝通过" >&2
+            exit 1
+          fi
+          echo "期望 SHA256（RELEASE.md 发布清单登记）: $EXPECTED"
+          echo "SUICOCO_PROOT_SHA256=$EXPECTED" >> "$GITHUB_ENV"
+          bash scripts/verify-proot-elf.sh release/libproot.so "$EXPECTED"
 
       # issue #1 可自动化部分的第二步：校验通过后复制到 jniLibs/arm64-v8a 并登记 SHA256；
+      # 期望值复用上一步注入的 SUICOCO_PROOT_SHA256，使校验与打包使用同一登记基准、避免中途漂移；
       # 二进制不存在时条件跳过，脚本本身 fail-closed，不伪造随包产物。
       - name: 打包随包 arm64 libproot.so（若存在）
         if: hashFiles('release/libproot.so') != ''

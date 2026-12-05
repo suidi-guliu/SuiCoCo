@@ -14,6 +14,14 @@ on:
       - 'CONTRIBUTING.md'
   workflow_dispatch:
 
+# 连续文档提交时轻量验收无需重复排队：新提交显式取代旧 run，消除 Docs check
+# 的冗余 run 噪音（2026-12-05 12:00 巡检 P1 的剩余未覆盖部分）。与 build.yml /
+# build-plugins.yml 的串行化分组彼此独立；本工作流不产生产物，允许取消进行中的
+# 旧 run，不会中断 APK / .suicj 产物提交（后者仍沿用 cancel-in-progress: false）。
+concurrency:
+  group: docs-check-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   docs-check:
     # 与 build.yml / build-plugins.yml 对齐固定 runner，避免 ubuntu-latest 漂移导致

@@ -23,6 +23,21 @@
 - **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
 - **APK 产物基线边界（v0.3.57 补充）**：本版 APK 基于 v0.3.50 源码终态 `3707323aacfc`，**不含**此后合入 `main` 的 v0.3.51～v0.3.56 编辑器内核改进（字符转置 Transpose、光标位置历史导航等）。`main` 分支已包含这些能力，可从源码构建获得；如需随包交付，待具备新 APK 构建与真机验收条件后再发布新里程碑（如 v0.4.1）。详见 [docs/EDITOR_CAPABILITIES.md](docs/EDITOR_CAPABILITIES.md) 版本对应。**该边界已由 v0.4.1 关闭**：v0.4.1 重新构建 APK，随包交付 v0.3.51+ 源码能力。
 
+## v0.3.59 — libproot.so 期望 SHA256 自洽校验接入 CI（docs/CI-only）
+
+> 响应 2026-12-05 06:11 巡检日报（留言 `msg_11e5225241684dd59d8c2598bbd6c3bf`）P2。该日报基于旧 HEAD `5c5aa0c` 写成，其 P1「docs-check runner 固定」与 P0 可自动化部分（打包脚本）已由上一轮 v0.3.58（HEAD `da8d3cd`）落地，本轮幂等跳过；P0 真实 arm64 `libproot.so` + 真机端到端仍需 NDK 27 与 arm64 平板（issue #1），维持阻塞。本轮补齐 issue #1 待办第 2 项「把 SHA256 自洽校验接入 CI」。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs/CI-only，按惯例不建 tag / release。
+
+- **P2 落地｜发布清单 SHA256 自洽校验**：`.github/workflows/build.yml` 的「校验随包 arm64 libproot.so」步骤不再只做静态 ELF 校验，而是先从本文件读取首个合法的 `PROOT_EXPECTED_SHA256:` 登记行（64 位小写 hex）作为期望值，传入 `scripts/verify-proot-elf.sh <so> <期望SHA256>` 逐字节比对；同一期望值注入 `SUICOCO_PROOT_SHA256` 供后续 `scripts/package-proot.sh` 复用，使校验与打包共用同一基准、避免中途漂移。登记值为空或格式非法时立即 fail-closed，防止「有 `.so` 却无登记基准」时静默放行；无真实二进制时步骤仍条件跳过，不伪造产物。
+- **发布清单登记位**：真实 arm64 `libproot.so` 由 NDK 27 交叉编译产出后，须把下方占位替换为产物实际 64 位小写 SHA256，CI 即自动完成自洽比对；CI 取本文件首个合法登记行，故新版本追加登记时应置顶。当前保持未登记态，与 issue #1 fail-closed 口径一致：
+
+```text
+PROOT_EXPECTED_SHA256: PENDING_REPLACE_WITH_REAL_BINARY_SHA256
+```
+
+- **验证**：`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过；提取逻辑以三类输入自测（未登记 / 非法格式 → 空期望并 fail-closed；合法 64 hex → 正确传入校验脚本），`bash -n` 语法通过；workflow YAML 解析通过。本地无 JDK21 / Android SDK，Gradle 仍 `SDK location not found`，构建健康以在线 CI 为准。
+- **未闭环**：真实 arm64 `libproot.so` 随包 + 真机端到端（issue #1）、issue #2（原生多段选区 / 行折叠）与 #3（LSP / DAP）长期专项。
+- **幂等说明**：v0.4.1 里程碑与 v0.3.52～v0.3.58 已落地项（docs-check runner 固定、package-proot.sh 打包脚本、verify-proot-elf.sh 静态校验、checkout@v5、build-plugins 并发防御等）均未重复修改。
+
 ## v0.3.58 — docs-check runner 固定 + libproot.so 打包脚本（docs/CI-only）
 
 > 响应 2026-12-04 23:59 巡检日报（留言 `msg_d77a6a97b7a54ee792ac168074c5cecf`）P2 / P0。进入时在线 HEAD `5c5aa0c`（v0.4.1 里程碑已发布，日报 P1 已闭环，本轮幂等跳过）。P0 真实 arm64 `libproot.so` 与真机端到端仍需 NDK 27 + arm64 平板（issue #1），维持阻塞；本轮补齐其可自动化的「打包 + SHA256 登记」环节。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs/CI-only，按惯例不建 tag / release。

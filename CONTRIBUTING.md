@@ -41,6 +41,18 @@
 4. PR 描述写清：动机、改动文件、验证结果、未闭环项；CI 双 job 全绿后再合并。
 5. docs-only 改动命中 `paths-ignore` 不会触发完整编译，请在描述中说明。
 
+## CI 并发口径（避免重复建议）
+
+三条 workflow 的 `concurrency` 已定稿，**不要再为「补齐并发组」或「统一 cancel 策略」提交重复改动**：
+
+| 工作流 | 分组 | `cancel-in-progress` | 理由 |
+|---|---|---|---|
+| `build.yml` | `build-${{ github.ref }}` | `false` | 串行化保护 APK 产物提交，中断会丢产物 |
+| `build-plugins.yml` | `build-plugins-${{ github.ref }}` | `false` | 同上，保护 `.suicj` 产物提交 |
+| `docs-check.yml` | `docs-check-${{ github.ref }}` | `true` | 只做插件校验与文档链接检查、不产生产物；新提交取代旧 run 才能消除冗余噪音 |
+
+三个分组名彼此独立，互不取消。日常巡检若发现「某工作流缺 concurrency」或「三者 `cancel-in-progress` 不一致」，先回读本表与 [RELEASE.md](RELEASE.md) 的 v0.3.33 / v0.3.60 条目，确认是否属于已刻意定稿的口径，避免重复投入。
+
 ## 长期阻塞项（欢迎方案，避免重复投入）
 
 以下事项已登记为公开 issue，请先到对应 issue 认领 / 讨论，避免重复投入：

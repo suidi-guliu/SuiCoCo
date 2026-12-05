@@ -59,6 +59,7 @@ bash scripts/package-proot.sh release/libproot.so [期望SHA256]
 ```
 
 - 脚本先复跑上述静态校验，再把二进制复制到 `app/src/main/jniLibs/arm64-v8a/libproot.so` 并写入 `release/libproot.sha256`；前者是 `ProotManager.resolveProotPath()` 在 `SUICOCO_PROOT` 未注入时的 `nativeLibraryDir` 回退路径，后者用于发布产物溯源；
+- **期望 SHA256 自洽（v0.3.59）**：权威登记值放在 `RELEASE.md` 的 `PROOT_EXPECTED_SHA256:` 行（首个合法 64 位小写 hex）。`.github/workflows/build.yml` 校验步骤读取该值作为第二参数传入 `verify-proot-elf.sh` 做逐字节比对，并注入 `SUICOCO_PROOT_SHA256` 供 `package-proot.sh` 复用同一基准；登记值缺失 / 非法时 fail-closed，真实二进制落地时须同步登记其 SHA256（CI 取首个合法登记行，新版本追加时置顶）。当前未登记，与「无真实 `.so` 不伪造产物」口径一致；
 - `.github/workflows/build.yml` 在 `release/libproot.so` 存在时依次运行校验与打包步骤；无真实二进制时两步均条件跳过，仓库不伪造随包 `.so`；
 - ELF64 / 小端 / `ET_DYN` / `EM_AARCH64`（e_machine=183），magic 与文件头字段逐项校验；
 - SHA256 计算输出，传入期望值时严格比对，不一致即失败；

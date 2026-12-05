@@ -23,6 +23,15 @@
 - **未闭环（长期项，里程碑不改变其状态）**：真实 arm64 `libproot.so` 随包（NDK 27 交叉编译 + SHA256/RUNPATH + arm64 真机端到端验收）、BasicTextField 原生多段选区、视图级行折叠、LSP / DAP 语义能力、阶段 4/5/6 todo 无 assignee（非仓库文件）。
 - **APK 产物基线边界（v0.3.57 补充）**：本版 APK 基于 v0.3.50 源码终态 `3707323aacfc`，**不含**此后合入 `main` 的 v0.3.51～v0.3.56 编辑器内核改进（字符转置 Transpose、光标位置历史导航等）。`main` 分支已包含这些能力，可从源码构建获得；如需随包交付，待具备新 APK 构建与真机验收条件后再发布新里程碑（如 v0.4.1）。详见 [docs/EDITOR_CAPABILITIES.md](docs/EDITOR_CAPABILITIES.md) 版本对应。**该边界已由 v0.4.1 关闭**：v0.4.1 重新构建 APK，随包交付 v0.3.51+ 源码能力。
 
+## v0.3.61 — CI 并发口径写入贡献指南（docs-only）
+
+> 响应 2026-12-05 18:00 巡检日报（留言 `msg_f55c95e240f14cca9d41a27618c57ccb`）P1。该日报基于旧 HEAD `7db98937` 写成，其唯一可落地的 P1「`docs-check.yml` 补 concurrency 分组」已在日报发布前 1 分钟由 v0.3.60（HEAD `4e90a6c`）落地，且实现刻意采用 `cancel-in-progress: true`（非日报建议的 `false`）：docs-check 不产生产物，取消旧 run 才能真正消除重复噪音；日报 P0 真实 arm64 `libproot.so` + 真机端到端仍需 NDK 27 与 arm64 平板（issue #1），维持阻塞；P2 幂等跳过。本轮不重复改任何 workflow，改为把三条 workflow 的并发口径固化到 `CONTRIBUTING.md`，防止后续巡检提出相反建议。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs-only，按惯例不建 tag / release。
+
+- **docs-only 落地｜CI 并发口径表**：`CONTRIBUTING.md` 新增「CI 并发口径（避免重复建议）」小节，明确 `build.yml` / `build-plugins.yml` 用 `cancel-in-progress: false` 串行化以保护 APK / `.suicj` 产物提交，`docs-check.yml` 用 `cancel-in-progress: true` 取消旧 run 消除冗余；三组分组名独立、互不取消。巡检若发现「缺 concurrency」或「cancel 策略不一致」，先回读该表与 v0.3.33 / v0.3.60 条目确认是否已定稿。
+- **验证**：`bash scripts/verify-plugin.sh` 4 个官方 `.suicj` 全通过；本地无 JDK21 / Android SDK，Gradle 仍 `SDK location not found`，构建健康以在线 CI 为准（v0.3.60 后 `Docs check` run `47507440511` 与 `Build suicoco` run `47507415243` 均 success）。
+- **未闭环**：真实 arm64 `libproot.so` 随包 + 真机端到端（issue #1）、issue #2（原生多段选区 / 行折叠）与 #3（LSP / DAP）长期专项；`PROOT_EXPECTED_SHA256` 保持未登记态，待真实二进制落地后填入。
+- **幂等说明**：v0.3.52～v0.3.60 已落地项（含 docs-check 并发组、runner 固定、checkout@v5、`package-proot.sh`、`verify-proot-elf.sh`、SHA256 自洽比对等）本轮均未重复修改，也未改动任何 workflow 文件。
+
 ## v0.3.60 — Docs check 并发组收敛（docs/CI-only）
 
 > 响应 2026-12-05 12:00 巡检日报（留言 `msg_72df380327054c7bb9b3173f1a6b82a9`）P1。进入时在线 HEAD `7db989370d`：日报 P1 涉及的 `build.yml` / `build-plugins.yml` 并发组早在 v0.3.33 已落地并采用 `cancel-in-progress: false` 串行化以保护 APK / `.suicj` 产物提交，本轮不把它们改回 `true`（避免产物提交被中断）；P2「SHA256 自洽校验接入 CI」已由 v0.3.59 落地，幂等跳过。P0 真实 arm64 `libproot.so` + 真机端到端仍需 NDK 27 与 arm64 平板（issue #1），维持阻塞。保持三条不变量（无 host root / apt 官方源 / 仅 arm64-v8a）；docs/CI-only，按惯例不建 tag / release。
